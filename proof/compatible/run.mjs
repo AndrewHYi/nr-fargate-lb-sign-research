@@ -74,7 +74,8 @@ async function runProof() {
       MINIO_ROOT_USER: credentials.accessKeyId, MINIO_ROOT_PASSWORD: credentials.secretAccessKey}, stdio: 'ignore'}));
     let healthy = false;
     for (let i = 0; i < 150 && minio.exitCode === null; i++) {
-      healthy = await fetch(endpoint + '/minio/health/ready').then(r => r.ok, () => false);
+      // The cluster probe waits for object storage, bucket metadata and IAM initialization.
+      healthy = await fetch(endpoint + '/minio/health/cluster').then(r => r.ok, () => false);
       if (healthy) break;
       await pause(200);
     }
