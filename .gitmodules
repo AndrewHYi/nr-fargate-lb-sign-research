@@ -1,0 +1,9 @@
+[submodule "packages/sublimate"]
+	path = packages/sublimate
+	url = https://github.com/AndrewHYi/sublimate.git
+[submodule "demos/evaporate"]
+	path = demos/evaporate
+	url = https://github.com/AndrewHYi/evaporate-fargate-demo.git
+[submodule "demos/sublimate"]
+	path = demos/sublimate
+	url = https://github.com/AndrewHYi/sublimate-fargate-demo.git
