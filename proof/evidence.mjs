@@ -10,6 +10,11 @@ export function check(condition, detail) {
   if (!condition) throw new ProofCheck(detail);
 }
 
+export function proofOrigin(address) {
+  check(/^http:\/\/internal-[a-z0-9.-]+\.elb\.amazonaws\.com$/i.test(address), 'invalid internal ALB origin');
+  return new URL(address).origin;
+}
+
 export function fixtureKey(key, run, scenario) {
   const prefix = `runs/${run}/${scenario}/`;
   check(typeof key === 'string' && key.startsWith(prefix), 'unexpected fixture prefix');

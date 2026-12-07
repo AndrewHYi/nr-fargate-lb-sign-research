@@ -7,9 +7,10 @@ import { chromium } from 'playwright';
 import {
   GetObjectCommand, ListObjectsV2Command, ListMultipartUploadsCommand, PutObjectCommand, S3Client
 } from '@aws-sdk/client-s3';
-import { check, describeParts, fixtureBytes, fixtureHash, fixtureKey, ProofCheck, s3Location, scenarios, validateCase, validateSummary } from './evidence.mjs';
+import { check, describeParts, fixtureBytes, fixtureHash, fixtureKey, proofOrigin, ProofCheck, s3Location, scenarios, validateCase, validateSummary } from './evidence.mjs';
 
-const {RUN_ID: run, S3_BUCKET: bucket, AWS_REGION: region, BASE_URL: origin} = process.env;
+const {RUN_ID: run, S3_BUCKET: bucket, AWS_REGION: region} = process.env;
+const origin = proofOrigin(process.env.BASE_URL);
 const client = new S3Client({});
 const sha = /^[0-9a-f]{40}$/;
 const signaturePattern = /^[0-9a-f]{64}$/;
@@ -161,7 +162,6 @@ async function runCase(browser, directory, scenario) {
 
 async function main() {
   check(/^[1-9][0-9]*-[1-9][0-9]*$/.test(run), 'invalid run id');
-  check(/^http:\/\/internal-[a-z0-9.-]+\.elb\.amazonaws\.com$/i.test(origin), 'invalid internal ALB origin');
   check(Object.values(revisions).every(revision => sha.test(revision)), 'missing git revision');
   const dir = await mkdtemp(join(tmpdir(), 'proof-'));
   let browser;

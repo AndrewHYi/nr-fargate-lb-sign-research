@@ -1,7 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { describeParts, fixtureBytes, fixtureHash, fixtureKey, s3Location, validateCase, validateSummary } from './evidence.mjs';
+import { describeParts, fixtureBytes, fixtureHash, fixtureKey, proofOrigin, s3Location, validateCase, validateSummary } from './evidence.mjs';
+
+test('ALB hostnames match the normalized origin reported by the browser', () => {
+  const address = 'http://internal-My-ALB-123.us-east-1.elb.amazonaws.com';
+  assert.equal(proofOrigin(address), new URL(address).origin);
+  assert.throws(() => proofOrigin('http://elsewhere.example'));
+});
 
 const run = '12-1';
 const key = `runs/${run}/cross/12345678-abcd-40ab-abcd-123456789abc/fixture.bin`;

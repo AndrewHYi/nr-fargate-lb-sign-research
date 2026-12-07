@@ -4,6 +4,7 @@ Parameters:
   RunId:
     Type: String
     AllowedPattern: '[1-9][0-9]*-[1-9][0-9]*'
+    MaxLength: 29
   ImagesReady:
     Type: String
     AllowedValues: ['yes', 'no']
@@ -65,6 +66,7 @@ Resources:
   Alb:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     Properties:
+      Name: !Sub 'sp-${RunId}'
       Type: application
       Scheme: internal
       Subnets: [!Ref SubnetA, !Ref SubnetB]
