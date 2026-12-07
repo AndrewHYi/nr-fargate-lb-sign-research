@@ -78,7 +78,7 @@ git -C demos/evaporate status --short
 git -C demos/sublimate status --short
 ```
 
-Review the eight files, then commit and push each demo's `recordings/` changes to its own repository and update the two submodule pointers in the parent. The importer checks all summaries and recording headers before copying, rejects conflicts with existing recordings, and adds direct links to each demo index. The GitHub deployment token has read access to source and publishes the workflow artifact.
+Review the eight files, then commit and push each demo's `recordings/` changes to its own repository and update the two submodule pointers in the parent. Publishing the two matching submodule pins on the parent's default branch switches the comparison page to the imported Fargate videos, S3 receipts and workflow run. The importer checks all summaries and recording headers before copying, rejects conflicts with existing recordings, and adds direct links to each demo index. The GitHub deployment token has read access to source and publishes the workflow artifact.
 
 ## Clean up an interrupted run
 
