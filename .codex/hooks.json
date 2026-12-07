@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-superproject-working-tree) && python3 \"${root:-$(git rev-parse --show-toplevel)}/scripts/journal.py\" flush"
+          }
+        ]
+      }
+    ]
+  }
+}
