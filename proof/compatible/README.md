@@ -1,12 +1,45 @@
-# Run both demos against local MinIO
+# Reproduce the signing handoff on your machine
 
-From a recursive checkout, run the following on macOS or Linux with Node 22+, npm, Bash, Git and curl. The launcher installs locked dependencies, builds both demo pages, installs Playwright Chromium and downloads the pinned MinIO binary for arm64 or x86_64. Linux needs Chromium's system libraries, available through `npx playwright install-deps chromium` from `proof/` after `npm ci`.
+Upload the same 36 MiB file twice. In both mixed-task cases, A signs parts 1–5 and B signs part 6. The question is what storage does with the sixth PUT. Chromium, the two signing tasks and MinIO all run locally. AWS credentials and an AWS deployment are unnecessary.
+
+## 1. Clone the experiment
+
+Use macOS or Linux with Git, Node.js 22 or newer, npm, Bash and curl. The first run downloads the dependencies, Chromium and a checksum-verified MinIO binary. A recursive clone includes both demos and the pinned browser library.
 
 ```sh
-proof/compatible/run.sh /tmp/signing-comparison
+work=$(mktemp -d)
+git clone --recurse-submodules https://github.com/AndrewHYi/nr-fargate-lb-sign-research.git "$work/research"
+cd "$work/research"
 ```
 
-Use a fresh output directory each time. Set `HEADED=1` to watch the same four runs in Chromium on a desktop. A completed run writes one WebM recording and one JSON receipt for each scenario. Receipts include the repository revisions, whether each checkout had local changes, and the SHA-256 of each built browser bundle.
+If you already cloned the parent, run `git submodule update --init --recursive` there. On Linux, if Playwright reports missing system libraries, run `npm ci --prefix proof` followed by `(cd proof && npx --no-install playwright install-deps chromium)`.
+
+## 2. Watch the four uploads
+
+```sh
+results=$(mktemp -d)/recordings
+HEADED=1 ./proof/compatible/run.sh "$results"
+```
+
+The runner clicks **Upload fixture** in each scenario and **Cancel** in the last one. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory and produces four WebM videos and four JSON receipts.
+
+Watch for **“cross verified: failed”** in the terminal. This is the expected outcome for stock Evaporate after MinIO rejects the sixth PUT. The full run succeeds when all four scenarios match their expected results.
+
+## 3. Compare the sixth PUT
+
+Play `cross.webm` and `success.webm` from the results directory. On macOS, `open "$results"` opens it in Finder. In the first recording, look for the browser credential from A, signer B and the 83% progress bar. In the second, look for part 6 in B’s **Accepted PUTs** column and the resolved upload promise.
+
+Open the JSON receipts in a text editor or use `jq` to read the exact responses:
+
+```sh
+jq '.scenario, (.parts[] | select(.partNumber == 6))' "$results/cross.json" "$results/success.json"
+jq '{downloadedBytes, downloadedSha256, fixtureSha256}' "$results/success.json"
+jq '{uploadPromise, abortHttpStatus, completedObjects, remainingMultipartUploads}' "$results/cancel.json"
+```
+
+Both part-six signers return HTTP 200. Evaporate keeps A’s credentials, so MinIO rejects B’s signature with HTTP 403. Sublimate sends the complete presigned URL from B, so MinIO accepts the PUT with HTTP 200. The browser and backend signing contract change together.
+
+## 4. Check the controls
 
 | Scenario | What the runner verifies |
 | --- | --- |
@@ -14,6 +47,12 @@ Use a fresh output directory each time. Set `HEADED=1` to watch the same four ru
 | `cross` | The same browser credentials and five A-signed parts work. The proxy routes signing for part six to B. The signer returns 200, then MinIO rejects the PUT with 403 and `SignatureDoesNotMatch`. The promise rejects and cleanup leaves zero objects and multipart uploads for that key. |
 | `success` | Sublimate uses the complete URLs issued by A for parts one through five and B for part six. MinIO accepts all six PUTs. The browser completes the upload and the same downloaded file matches the fixture. |
 | `cancel` | After part one succeeds, Playwright holds the other PUTs while it clicks Cancel. The upload promise rejects, the backend aborts, and storage lists zero objects and multipart uploads for that key. |
+
+Compare your results with the [independent review and its receipts](../../docs/journal/0004-independent-replay.md).
+
+## How the experiment works
+
+In the Evaporate client, follow `aws_key`, `x-amz-security-token` and the signature returned by `customAuthMethod`. In the Sublimate backend, the `sign` action returns the entire URL for each requested part. The browser PUTs the bytes to that URL. [Evaporate client](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/4f88bb9b0a4f0ef69553ca260938e06a0d700c6c/web/main.js) · [Sublimate backend](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/54c1d53d703c8dd3c17a1f3a6c3de0c2793a7d75/server/uploads.js)
 
 The app reverse proxy dispatches HTTP requests to two independent Node processes. Both run the existing demo handlers and use distinct MinIO STS sessions with the same bucket policy. The stock browser's access key ID and session token are checked against task A's configuration for every PUT. After MinIO returns the 403, the Evaporate demo explicitly cancels the upload to stop stock retries. The rejected promise and cleanup follow that cancellation. Each Sublimate PUT is matched to the exact presigned URL issued by a task, and the two sets of temporary credentials are compared in memory.
 
