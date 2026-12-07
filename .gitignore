@@ -1,0 +1,4 @@
+/.journal-queue/
+/.superpowers/
+__pycache__/
+.DS_Store
