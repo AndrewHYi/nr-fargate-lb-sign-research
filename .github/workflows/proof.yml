@@ -34,6 +34,8 @@ jobs:
           role-session-name: proof-${{ github.run_id }}-${{ github.run_attempt }}
           mask-aws-account-id: true
       - name: Run comparison inside the VPC and download verified evidence
+        env:
+          TASK_PERMISSIONS_BOUNDARY_ARN: ${{ vars.AWS_PROOF_TASK_BOUNDARY_ARN }}
         run: infra/run-proof.sh "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/proof-results"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

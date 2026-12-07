@@ -21,6 +21,6 @@ Resources:
             Condition:
               StringEquals:
                 'token.actions.githubusercontent.com:aud': sts.amazonaws.com
-                'token.actions.githubusercontent.com:sub': repo:AndrewHYi/nr-fargate-lb-sign-research:ref:refs/heads/main
+                'token.actions.githubusercontent.com:sub': repo:AndrewHYi@3378171/nr-fargate-lb-sign-research@1487620215:ref:refs/heads/main
 Outputs:
   RoleArn: {Value: !GetAtt DeploymentRole.Arn}
