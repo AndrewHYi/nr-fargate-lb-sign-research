@@ -1,0 +1,26 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Give the signing comparison on main access to an approved commercial sandbox policy.
+Parameters:
+  DeploymentPolicyArn:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:policy/.+'
+    Description: Customer-managed policy approved for the disposable proof stack in this account.
+Resources:
+  DeploymentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: SublimateProofGitHubActions
+      ManagedPolicyArns: [!Ref DeploymentPolicyArn]
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                'token.actions.githubusercontent.com:aud': sts.amazonaws.com
+                'token.actions.githubusercontent.com:sub': repo:AndrewHYi/nr-fargate-lb-sign-research:ref:refs/heads/main
+Outputs:
+  RoleArn: {Value: !GetAtt DeploymentRole.Arn}

@@ -195,7 +195,9 @@ Resources:
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource: !GetAtt Bucket.Arn
-                Condition: {StringLike: {'s3:prefix': !Sub 'runs/${RunId}/cancel/*'}}
+                Condition:
+                  StringLike:
+                    's3:prefix': [!Sub 'runs/${RunId}/cancel/*', !Sub 'runs/${RunId}/cross/*']
               - {Effect: Allow, Action: 's3:ListBucketMultipartUploads', Resource: !GetAtt Bucket.Arn}
               - Effect: Allow
                 Action: s3:PutObject

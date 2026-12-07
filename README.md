@@ -1,12 +1,10 @@
 # Multipart signing on Fargate
 
-Two Fargate tasks can assume the same IAM role and receive different temporary credentials. Stock EvaporateJS configures the browser with one task's access key ID and session token, then requests a signature for each S3 operation. When another task signs a part, S3 can receive a signature and a credential from different sessions. [Upstream report](https://github.com/TTLabs/EvaporateJS/issues/468)
+**[Watch the before-and-after comparison](https://andrewhyi.github.io/nr-fargate-lb-sign-research/)**. Two signing tasks have the same permissions and different temporary credentials. In both demos task A signs parts 1–5 of the same 36 MiB file. The load balancer routes the signing request for part 6 to task B.
 
-Sublimate asks the backend for complete, short-lived part URLs. Each signing task supplies its own matching credential and signature. The browser uploads parts directly to S3 and sends the ordered ETags to the backend for completion. [Browser package](https://github.com/AndrewHYi/sublimate)
+| Demo | Observed result on MinIO | Recording |
+| --- | --- | --- |
+| [Stock EvaporateJS](https://github.com/AndrewHYi/evaporate-fargate-demo) keeps the credential from task A and uses task B’s signature. | B’s signer returned HTTP 200. Storage rejected part 6 with HTTP 403 `SignatureDoesNotMatch`. | [Watch part 6 fail](https://andrewhyi.github.io/nr-fargate-lb-sign-research/#before) |
+| [Sublimate](https://github.com/AndrewHYi/sublimate-fargate-demo) uses the complete, short-lived URL returned by each signing task. | Storage accepted B’s part 6. The upload completed and the downloaded SHA-256 matched the original. | [Watch part 6 succeed](https://andrewhyi.github.io/nr-fargate-lb-sign-research/#after) |
 
-| Demo | Commercial AWS recordings |
-| --- | --- |
-| [Stock EvaporateJS](https://github.com/AndrewHYi/evaporate-fargate-demo) compares signing on task A throughout with signing a part on task B. | [Control and cross-task runs](https://github.com/AndrewHYi/evaporate-fargate-demo/tree/main/recordings) |
-| [Sublimate](https://github.com/AndrewHYi/sublimate-fargate-demo) uses both signing tasks, verifies the downloaded object's SHA-256, and exercises cancellation. | [Completion and cancellation runs](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/recordings) |
-
-The first commercial AWS recordings are pending.
+The recordings use a loopback reverse proxy, two signer processes, and two temporary MinIO STS sessions. MinIO verifies the actual signed requests. The same browser cases are prepared for an internal ALB, two Fargate tasks and S3 in commercial AWS. Those recordings are pending sandbox access. [Upstream report](https://github.com/TTLabs/EvaporateJS/issues/468) · [Browser package](https://github.com/AndrewHYi/sublimate)

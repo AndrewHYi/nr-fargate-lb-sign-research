@@ -32,10 +32,16 @@ test('only the run-scoped key and real regional bucket URL qualify', () => {
 });
 test('part evidence is joined to its actual signing response and strips replay material', () => {
   const issued = new Map([['signature', {task:'B', status:200}]]);
-  const parts = [{signature:'signature', key, part:1, status:403, code:'ExampleResponseCode', url:'sensitive'}];
+  const parts = [{signature:'signature', key, part:6, status:403, code:'SignatureDoesNotMatch', url:'sensitive'}];
   const rows = describeParts(issued, parts, key);
-  assert.deepEqual(rows, [{partNumber:1, signerTask:'B', signerHttpStatus:200, s3HttpStatus:403, s3ErrorCode:'ExampleResponseCode'}]);
-  validateCase('cross', rows);
+  assert.deepEqual(rows, [{partNumber:6, signerTask:'B', signerHttpStatus:200, s3HttpStatus:403, s3ErrorCode:'SignatureDoesNotMatch'}]);
+  const firstFive = Array.from({length:5}, (_, i) => ({
+    partNumber:i+1, signerTask:'A', signerHttpStatus:200, s3HttpStatus:200
+  }));
+  validateCase('cross', [...firstFive, ...rows]);
+  assert.throws(() => validateCase('cross', rows));
+  assert.throws(() => validateCase('cross', [...firstFive, {...rows[0], s3ErrorCode:'NoSuchUpload'}]));
+  assert.throws(() => validateCase('success', [...firstFive, {...rows[0], signerTask:'A', s3HttpStatus:200}]));
   assert.throws(() => describeParts(new Map(), parts, key));
   assert.throws(() => describeParts(new Map([['signature', {task:'B',status:200,part:2}]]), parts, key));
   assert.throws(() => describeParts(new Map([['signature', {task:'B',status:200,url:'other'}]]), parts, key));

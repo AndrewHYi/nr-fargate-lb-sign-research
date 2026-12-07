@@ -26,3 +26,16 @@ jobs:
         working-directory: demos/evaporate
       - run: npm ci && npm test && npm run build
         working-directory: demos/sublimate
+      - run: npx --no-install playwright install --with-deps chromium
+        working-directory: proof
+      - name: Compare both uploaders with MinIO and two STS sessions
+        run: node proof/compatible/run.mjs "$(proof/compatible/minio.sh)" "$RUNNER_TEMP/minio-evidence"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: minio-comparison-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/minio-evidence
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+      - name: Verify the published comparison and its receipts
+        run: node site/build.mjs "$RUNNER_TEMP/comparison"

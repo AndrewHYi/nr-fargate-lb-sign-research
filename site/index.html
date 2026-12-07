@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Watch EvaporateJS and Sublimate upload the same file through two signing tasks. Compare the response when part six moves to task B.">
+  <title>When the signing task changes | Sublimate</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="mast"><a href="https://github.com/AndrewHYi/nr-fargate-lb-sign-research">Fargate signing research</a><a href="#controls">Control runs ↓</a></header>
+  <main>
+    <h1>When the load balancer<br>switches signing tasks</h1>
+    <p class="intro">Two tasks have the same storage permissions and different temporary credentials. Watch what happens to the same 36 MiB file when task B signs the sixth part.</p>
+    <p class="environment"><strong>Recorded on local MinIO</strong> · Chromium, a reverse proxy, two signer processes and two STS sessions. The commercial AWS Fargate run is pending.</p>
+    <section class="comparison" aria-label="Before and after the signing change">
+      <article id="before" class="before">
+        <h2><span>Before</span> EvaporateJS 2.1.4</h2>
+        <h3>Part 6 rejected</h3>
+        <p>The browser keeps task A’s credential. Task B returns a signature, then storage rejects the PUT with <code>403 SignatureDoesNotMatch</code>.</p>
+        <video controls playsinline preload="metadata" poster="cross.jpg" aria-label="Before. EvaporateJS receives a signature error on part six" aria-describedby="before-receipt"><source src="cross.webm" type="video/webm"><a href="cross.webm">Download Evaporate recording</a></video>
+        <p id="before-receipt" class="receipt"><b>Parts 1–5</b> A · 200 <b>Part 6</b> B · 403</p>
+        <a class="data" href="cross.json">Inspect Evaporate’s storage responses ↗</a>
+      </article>
+      <article id="after" class="after">
+        <h2><span>After</span> Sublimate</h2>
+        <h3>Part 6 accepted</h3>
+        <p>Task B returns a URL with its own credential and signature. Storage accepts part 6 and the backend completes the upload.</p>
+        <video controls playsinline preload="metadata" poster="success.jpg" aria-label="After. Sublimate completes the six-part upload" aria-describedby="after-receipt"><source src="success.webm" type="video/webm"><a href="success.webm">Download Sublimate recording</a></video>
+        <p id="after-receipt" class="receipt"><b>Parts 1–5</b> A · 200 <b>Part 6</b> B · 200</p>
+        <a class="data" href="success.json">Inspect Sublimate’s storage responses ↗</a>
+      </article>
+    </section>
+    <section class="checks" id="controls">
+      <div>
+        <h2>Control runs</h2>
+        <p>Stock Evaporate completes all six parts when A signs throughout. Cancelling Sublimate after its first accepted part leaves zero completed objects and zero open multipart uploads.</p>
+        <ul><li><a href="control.webm">Watch the single-task control</a> · <a href="control.json">Receipt</a></li>
+        <li><a href="cancel.webm">Watch cancellation</a> · <a href="cancel.json">Receipt</a></li></ul>
+      </div>
+      <div>
+        <h2>Downloaded file</h2>
+        <p>Both completed uploads were read back from MinIO. Their 37,748,736 bytes matched the original fixture’s SHA-256.</p>
+        <code class="digest">{{DIGEST}}</code>
+      </div>
+    </section>
+  </main>
+  <footer><a href="https://github.com/AndrewHYi/nr-fargate-lb-sign-research/tree/main/proof/compatible">Reproduce the MinIO run</a><a href="https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/main/docs/deployment.md">Commercial AWS experiment</a></footer>
+</body>
+</html>

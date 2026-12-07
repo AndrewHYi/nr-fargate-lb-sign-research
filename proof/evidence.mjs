@@ -44,22 +44,23 @@ export function describeParts(records, responses, key) {
 }
 
 export function validateCase(scenario, rows) {
-  if (scenario === 'cross') {
-    check(rows.some(r => r.partNumber === 1 && r.signerTask === 'B' && r.s3HttpStatus >= 400 && r.s3HttpStatus < 500 && r.s3ErrorCode),
-      'missing S3 error response for part signed by B');
-    return;
-  }
   if (scenario === 'cancel') {
     check(rows.some(r => r.partNumber === 1 && r.s3HttpStatus === 200), 'cancellation preceded the first accepted part');
     return;
   }
-  const accepted = rows.filter(r => r.s3HttpStatus === 200);
-  const issuers = new Set(accepted.map(r => r.signerTask));
-  check(accepted.length > 0 && issuers.has('A'), 'missing successful A-signed S3 part');
-  if (scenario === 'control') {
-    check(rows.every(r => r.signerTask === 'A'), 'control used a second signer');
-  } else {
-    check(issuers.has('B'), 'missing successful B-signed S3 part');
+  for (let part = 1; part <= 6; part++) {
+    const attempts = rows.filter(r => r.partNumber === part);
+    const signer = part === 6 && scenario !== 'control' ? 'B' : 'A';
+    check(attempts.length && attempts.every(r => r.signerTask === signer && r.signerHttpStatus === 200),
+      'missing or unexpected signer for part ' + part);
+    if (scenario === 'cross' && part === 6) {
+      check(attempts.every(r => r.s3HttpStatus !== 200) && attempts.some(r =>
+        r.s3HttpStatus === 403 && r.s3ErrorCode === 'SignatureDoesNotMatch'),
+      'part 6 did not yield the expected signature error; observed ' +
+        attempts.map(r => /^[A-Za-z][A-Za-z0-9]{0,79}$/.test(r.s3ErrorCode) ? r.s3ErrorCode : r.s3HttpStatus).join(', '));
+    } else {
+      check(attempts.some(r => r.s3HttpStatus === 200), 'missing accepted receipt for part ' + part);
+    }
   }
 }
 
@@ -77,7 +78,8 @@ export function validateSummary(data, run, scenario) {
   if (legacy) fields.push('configurationTask');
   if (finished) fields.push('downloadedBytes', 'downloadedSha256', 'fixtureSha256');
   if (scenario === 'success') fields.push('completionHttpStatus');
-  if (scenario === 'cancel') fields.push('abortHttpStatus', 'completedObjects', 'remainingMultipartUploads');
+  if (!finished) fields.push('completedObjects', 'remainingMultipartUploads');
+  if (scenario === 'cancel') fields.push('abortHttpStatus');
   exactFields(data, fields);
   check(data.environment === 'commercial AWS' && /^[a-z]{2}(?:-[a-z]+)+-\d$/.test(data.region) &&
     !/^(cn-|us-gov-|us-is)/.test(data.region), 'invalid evidence region or partition');
@@ -90,8 +92,9 @@ export function validateSummary(data, run, scenario) {
   if (finished) check(data.downloadedBytes === fixtureBytes && data.downloadedSha256 === fixtureHash &&
     data.fixtureSha256 === fixtureHash, 'incorrect fixture digest or size');
   if (scenario === 'success') check(data.completionHttpStatus === 200, 'expected backend completion success');
-  if (scenario === 'cancel') check(data.abortHttpStatus === 200 && data.completedObjects === 0 &&
-    data.remainingMultipartUploads === 0, 'cancelled upload has outstanding work');
+  if (!finished) check(data.completedObjects === 0 && data.remainingMultipartUploads === 0,
+    'failed or cancelled upload has outstanding work');
+  if (scenario === 'cancel') check(data.abortHttpStatus === 200, 'missing successful abort');
   check(Array.isArray(data.parts) && data.parts.length > 0, 'missing parts');
   for (const part of data.parts) {
     const partFields = ['partNumber', 'signerTask', 'signerHttpStatus', 's3HttpStatus'];

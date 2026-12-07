@@ -1,0 +1,34 @@
+:root { color-scheme: light; font-family: "Inter", system-ui, sans-serif; color: #18242a; background: #faf9f5; }
+* { box-sizing: border-box; }
+body { max-width: 78rem; margin: auto; padding: 0 clamp(1rem, 4vw, 4.5rem); }
+a { color: inherit; text-underline-offset: .19em; text-decoration-thickness: .07em; }
+a:hover { text-decoration-thickness: .14em; }
+:focus-visible { outline: 3px solid #225eb3; outline-offset: 4px; }
+.mast, footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 0; }
+.mast { border-bottom: 1px solid #b9bdb8; font-weight: 600; }
+.mast a:first-child { text-decoration: none; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-family: "Source Sans 3", system-ui, sans-serif; font-size: clamp(2.65rem, 6.2vw, 5.35rem); line-height: 1.02; letter-spacing: -.055em; font-weight: 650; margin: 2.5rem 0 1rem; }
+.intro { font-size: clamp(1rem, 1.8vw, 1.32rem); max-width: 53rem; line-height: 1.52; }
+.environment { margin: 1.2rem 0 2rem; max-width: 63rem; font-size: .92rem; color: #465455; line-height: 1.5; }
+.comparison, .checks { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(1.3rem, 3.7vw, 3.5rem); }
+article { border-top: 4px solid var(--ink); padding: 1rem 0 1.4rem; min-width: 0; }
+.before { --ink: #903723; --wash: #f4e6de; }
+.after { --ink: #17644f; --wash: #e5efe8; }
+article h2 { font-size: 1.02rem; }
+article h2 span { color: var(--ink); margin-right: .7rem; }
+article h3 { font-family: "Source Sans 3", system-ui, sans-serif; font-size: clamp(1.7rem,3.3vw,2.65rem); margin: .28rem 0 .55rem; line-height: 1.18; letter-spacing: -.04em; }
+article > p, .checks p { font-size: 1rem; line-height: 1.55; }
+video { display: block; width: 100%; height: auto; margin: 1rem 0 0; background: #18242a; border: 1px solid #bec2bd; }
+.receipt { background: var(--wash); color: var(--ink); padding: .65rem .7rem; margin-bottom: .8rem; font-size: .9rem; }
+.receipt b:not(:first-child) { margin-left: 1em; }
+.data, footer, li { font-size: .95rem; }
+.checks { border-top: 1px solid #b9bdb8; padding: 1.65rem 0 2rem; margin-top: .7rem; }
+.checks h2 { font-size: 1.45rem; margin-bottom: .6rem; }
+.checks ul { list-style: none; padding-left: 0; line-height: 1.8; }
+.digest { display: block; white-space: normal; overflow-wrap: anywhere; margin-top: .75rem; }
+footer { border-top: 1px solid #b9bdb8; }
+@media (max-width: 46rem) {
+  h1 { margin-top: 1.75rem; }
+  .comparison, .checks { grid-template-columns: 1fr; }
+}
