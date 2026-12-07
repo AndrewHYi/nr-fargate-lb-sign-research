@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { describeParts, fixtureBytes, fixtureHash, fixtureKey, s3Location, validateCase, validateSummary } from './evidence.mjs';
+
+const run = '12-1';
+const key = `runs/${run}/cross/12345678-abcd-40ab-abcd-123456789abc/fixture.bin`;
+test('fixture digest matches the two independent browser fixtures', async () => {
+  for (const demo of ['evaporate','sublimate']) {
+    const {fixtureFile} = await import(`../demos/${demo}/fixture.js`);
+    const file = fixtureFile();
+    assert.equal(file.size, fixtureBytes);
+    assert.equal(createHash('sha256').update(Buffer.from(await file.arrayBuffer())).digest('hex'), fixtureHash);
+  }
+});
+test('only the run-scoped key and real regional bucket URL qualify', () => {
+  assert.equal(fixtureKey(key, run, 'cross'), key);
+  for (const unsafe of [key.replace('12-1', '13-1'), key.replace('/cross/', '/success/'), key.replace('12345678','../bad')])
+    assert.throws(() => fixtureKey(unsafe, run, 'cross'));
+  const keyFor = u => s3Location(new URL(u), 'proof', 'us-west-2');
+  assert.equal(keyFor('https://proof.s3.us-west-2.amazonaws.com/' + key), key);
+  assert.equal(keyFor('https://s3.us-west-2.amazonaws.com/proof/' + key), key);
+  for (const u of ['https://proof.s3.us-west-2.amazonaws.com.evil/', 'https://s3.us-west-2.amazonaws.com/other/key',
+    'http://proof.s3.us-west-2.amazonaws.com/', 'https://proof.s3.us-west-2.amazonaws.com:9999/'])
+    assert.equal(keyFor(u), undefined);
+});
+test('part evidence is joined to its actual signing response and strips replay material', () => {
+  const issued = new Map([['signature', {task:'B', status:200}]]);
+  const parts = [{signature:'signature', key, part:1, status:403, code:'ExampleResponseCode', url:'sensitive'}];
+  const rows = describeParts(issued, parts, key);
+  assert.deepEqual(rows, [{partNumber:1, signerTask:'B', signerHttpStatus:200, s3HttpStatus:403, s3ErrorCode:'ExampleResponseCode'}]);
+  validateCase('cross', rows);
+  assert.throws(() => describeParts(new Map(), parts, key));
+  assert.throws(() => describeParts(new Map([['signature', {task:'B',status:200,part:2}]]), parts, key));
+  assert.throws(() => describeParts(new Map([['signature', {task:'B',status:200,url:'other'}]]), parts, key));
+  assert.throws(() => validateCase('cross', [{...rows[0], signerTask:'A'}]));
+  assert.throws(() => validateCase('cross', [{...rows[0], s3ErrorCode:undefined}]));
+});
+test('an extra credential-bearing field, unverified cancel, or missing completion part fails the public schema', () => {
+  const revisions = Object.fromEntries(['parent','library','sublimate','evaporate'].map(k => [k,'a'.repeat(40)]));
+  const parts = [{partNumber:1,signerTask:'A',signerHttpStatus:200,s3HttpStatus:200}];
+  const shared = {environment:'commercial AWS',region:'us-west-2',run,revisions,parts};
+  const cancel = {...shared, scenario:'cancel',outcome:'cancelled',uploadPromise:'rejected',
+    abortHttpStatus:200,completedObjects:0,remainingMultipartUploads:0};
+  validateSummary(cancel, run, 'cancel');
+  for (const changes of [{credentials:'secret'}, {remainingMultipartUploads:1}, {uploadPromise:'resolved'},
+    {parts:[{...parts[0],url:'sensitive'}]}]) {
+    assert.throws(() => validateSummary({...cancel,...changes}, run, 'cancel'));
+  }
+  const complete = {...shared, scenario:'success',outcome:'complete',uploadPromise:'resolved',completionHttpStatus:200,
+    downloadedSha256:fixtureHash,fixtureSha256:fixtureHash,downloadedBytes:fixtureBytes};
+  assert.throws(() => validateSummary(complete, run, 'success'));
+  complete.parts = Array.from({length:6}, (_,i) => ({...parts[0],partNumber:i+1,signerTask:i===5?'B':'A'}));
+  validateSummary(complete, run, 'success');
+});

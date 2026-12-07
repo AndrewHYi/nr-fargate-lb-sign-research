@@ -1,0 +1,406 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Disposable commercial AWS multipart signing comparison
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: '[1-9][0-9]*-[1-9][0-9]*'
+  ImagesReady:
+    Type: String
+    AllowedValues: ['yes', 'no']
+    Default: 'no'
+Conditions:
+  RunWorkloads: !Equals [!Ref ImagesReady, 'yes']
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.67.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+  Internet:
+    Type: AWS::EC2::InternetGateway
+  Attachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Vpc, InternetGatewayId: !Ref Internet}
+  Routes:
+    Type: AWS::EC2::RouteTable
+    Properties: {VpcId: !Ref Vpc}
+  EgressRoute:
+    Type: AWS::EC2::Route
+    DependsOn: Attachment
+    Properties: {RouteTableId: !Ref Routes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Internet}
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: 10.67.0.0/24
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: 10.67.1.0/24
+  RouteA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {RouteTableId: !Ref Routes, SubnetId: !Ref SubnetA}
+  RouteB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {RouteTableId: !Ref Routes, SubnetId: !Ref SubnetB}
+  BrowserSecurity:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref Vpc, GroupDescription: Proof task with no inbound connections}
+  LoadBalancerSecurity:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref Vpc
+      GroupDescription: HTTP only from the proof task
+      SecurityGroupIngress: [{IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref BrowserSecurity}]
+  AppSecurity:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref Vpc
+      GroupDescription: Demo ports only from the internal ALB
+      SecurityGroupIngress: [{IpProtocol: tcp, FromPort: 3000, ToPort: 3001, SourceSecurityGroupId: !Ref LoadBalancerSecurity}]
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: application
+      Scheme: internal
+      Subnets: [!Ref SubnetA, !Ref SubnetB]
+      SecurityGroups: [!Ref LoadBalancerSecurity]
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: fixed-response
+          FixedResponseConfig: {StatusCode: '404'}
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls: {Rules: [{ObjectOwnership: BucketOwnerEnforced}]}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}}]
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Sub 'http://${Alb.DNSName}']
+            AllowedMethods: [GET, HEAD, POST, PUT, DELETE]
+            AllowedHeaders: ['*']
+            ExposedHeaders: [ETag, x-amz-request-id]
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireInterruptedProof
+            Status: Enabled
+            ExpirationInDays: 1
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 1}
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt Bucket.Arn, !Sub '${Bucket.Arn}/*']
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+  Images:
+    Type: AWS::ECR::Repository
+    Properties: {EmptyOnDelete: true, ImageTagMutability: IMMUTABLE}
+  Cluster:
+    Type: AWS::ECS::Cluster
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties: {RetentionInDays: 1}
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: PullImagesAndWriteLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: 'ecr:GetAuthorizationToken', Resource: '*'}
+              - Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:GetDownloadUrlForLayer, ecr:BatchGetImage]
+                Resource: !GetAtt Images.Arn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+  AppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DemoMultipart
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
+                Resource:
+                  - !Sub '${Bucket.Arn}/runs/${RunId}/control/*/fixture.bin'
+                  - !Sub '${Bucket.Arn}/runs/${RunId}/cross/*/fixture.bin'
+                  - !Sub '${Bucket.Arn}/runs/${RunId}/success/*/fixture.bin'
+                  - !Sub '${Bucket.Arn}/runs/${RunId}/cancel/*/fixture.bin'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub '${Bucket.Arn}/runs/${RunId}/state/*'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+                Condition: {StringLike: {'s3:prefix': !Sub 'runs/${RunId}/*'}}
+              - {Effect: Allow, Action: 's3:ListBucketMultipartUploads', Resource: !GetAtt Bucket.Arn}
+  BrowserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: VerifyFixturesAndExportEvidence
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub '${Bucket.Arn}/runs/${RunId}/control/*/fixture.bin'
+                  - !Sub '${Bucket.Arn}/runs/${RunId}/success/*/fixture.bin'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+                Condition: {StringLike: {'s3:prefix': !Sub 'runs/${RunId}/cancel/*'}}
+              - {Effect: Allow, Action: 's3:ListBucketMultipartUploads', Resource: !GetAtt Bucket.Arn}
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub '${Bucket.Arn}/evidence/${RunId}/*'
+  EvaporateATarget:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      TargetType: ip
+      Protocol: HTTP
+      Port: 3000
+      HealthCheckPath: /healthz
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{Key: deregistration_delay.timeout_seconds, Value: '5'}]
+  EvaporateARoute:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref Listener
+      Priority: 1
+      Conditions: [{Field: path-pattern, Values: ['/a/evaporate/*']}]
+      Actions: [{Type: forward, TargetGroupArn: !Ref EvaporateATarget}]
+  SublimateATarget:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      TargetType: ip
+      Protocol: HTTP
+      Port: 3001
+      HealthCheckPath: /healthz
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{Key: deregistration_delay.timeout_seconds, Value: '5'}]
+  SublimateARoute:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref Listener
+      Priority: 2
+      Conditions: [{Field: path-pattern, Values: ['/a/sublimate/*']}]
+      Actions: [{Type: forward, TargetGroupArn: !Ref SublimateATarget}]
+  TaskA:
+    Type: AWS::ECS::TaskDefinition
+    Condition: RunWorkloads
+    Properties:
+      Cpu: '512'
+      Memory: '1024'
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt AppRole.Arn
+      ContainerDefinitions:
+        - Name: evaporate
+          Image: !Sub '${Images.RepositoryUri}:evaporate'
+          Essential: true
+          PortMappings: [{ContainerPort: 3000}]
+          Environment:
+            - {Name: PORT, Value: '3000'}
+            - {Name: TASK_ID, Value: 'A'}
+            - {Name: S3_BUCKET, Value: !Ref Bucket}
+            - {Name: RUN_ID, Value: !Ref RunId}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: task-a}
+        - Name: sublimate
+          Image: !Sub '${Images.RepositoryUri}:sublimate'
+          Essential: true
+          PortMappings: [{ContainerPort: 3001}]
+          Environment:
+            - {Name: PORT, Value: '3001'}
+            - {Name: TASK_ID, Value: 'A'}
+            - {Name: S3_BUCKET, Value: !Ref Bucket}
+            - {Name: RUN_ID, Value: !Ref RunId}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: task-a}
+  ServiceA:
+    Type: AWS::ECS::Service
+    Condition: RunWorkloads
+    DependsOn: [EvaporateARoute, SublimateARoute, EgressRoute, RouteA, RouteB]
+    Properties:
+      Cluster: !Ref Cluster
+      DesiredCount: 1
+      LaunchType: FARGATE
+      TaskDefinition: !Ref TaskA
+      DeploymentConfiguration: {DeploymentCircuitBreaker: {Enable: true, Rollback: true}}
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: [!Ref SubnetA, !Ref SubnetB]
+          SecurityGroups: [!Ref AppSecurity]
+      LoadBalancers:
+        - {ContainerName: evaporate, ContainerPort: 3000, TargetGroupArn: !Ref EvaporateATarget}
+        - {ContainerName: sublimate, ContainerPort: 3001, TargetGroupArn: !Ref SublimateATarget}
+  EvaporateBTarget:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      TargetType: ip
+      Protocol: HTTP
+      Port: 3000
+      HealthCheckPath: /healthz
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{Key: deregistration_delay.timeout_seconds, Value: '5'}]
+  EvaporateBRoute:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref Listener
+      Priority: 3
+      Conditions: [{Field: path-pattern, Values: ['/b/evaporate/*']}]
+      Actions: [{Type: forward, TargetGroupArn: !Ref EvaporateBTarget}]
+  SublimateBTarget:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      TargetType: ip
+      Protocol: HTTP
+      Port: 3001
+      HealthCheckPath: /healthz
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{Key: deregistration_delay.timeout_seconds, Value: '5'}]
+  SublimateBRoute:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref Listener
+      Priority: 4
+      Conditions: [{Field: path-pattern, Values: ['/b/sublimate/*']}]
+      Actions: [{Type: forward, TargetGroupArn: !Ref SublimateBTarget}]
+  TaskB:
+    Type: AWS::ECS::TaskDefinition
+    Condition: RunWorkloads
+    Properties:
+      Cpu: '512'
+      Memory: '1024'
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt AppRole.Arn
+      ContainerDefinitions:
+        - Name: evaporate
+          Image: !Sub '${Images.RepositoryUri}:evaporate'
+          Essential: true
+          PortMappings: [{ContainerPort: 3000}]
+          Environment:
+            - {Name: PORT, Value: '3000'}
+            - {Name: TASK_ID, Value: 'B'}
+            - {Name: S3_BUCKET, Value: !Ref Bucket}
+            - {Name: RUN_ID, Value: !Ref RunId}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: task-b}
+        - Name: sublimate
+          Image: !Sub '${Images.RepositoryUri}:sublimate'
+          Essential: true
+          PortMappings: [{ContainerPort: 3001}]
+          Environment:
+            - {Name: PORT, Value: '3001'}
+            - {Name: TASK_ID, Value: 'B'}
+            - {Name: S3_BUCKET, Value: !Ref Bucket}
+            - {Name: RUN_ID, Value: !Ref RunId}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: task-b}
+  ServiceB:
+    Type: AWS::ECS::Service
+    Condition: RunWorkloads
+    DependsOn: [EvaporateBRoute, SublimateBRoute, EgressRoute, RouteA, RouteB]
+    Properties:
+      Cluster: !Ref Cluster
+      DesiredCount: 1
+      LaunchType: FARGATE
+      TaskDefinition: !Ref TaskB
+      DeploymentConfiguration: {DeploymentCircuitBreaker: {Enable: true, Rollback: true}}
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          Subnets: [!Ref SubnetA, !Ref SubnetB]
+          SecurityGroups: [!Ref AppSecurity]
+      LoadBalancers:
+        - {ContainerName: evaporate, ContainerPort: 3000, TargetGroupArn: !Ref EvaporateBTarget}
+        - {ContainerName: sublimate, ContainerPort: 3001, TargetGroupArn: !Ref SublimateBTarget}
+  ProofTask:
+    Type: AWS::ECS::TaskDefinition
+    Condition: RunWorkloads
+    Properties:
+      Cpu: '1024'
+      Memory: '3072'
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt BrowserRole.Arn
+      ContainerDefinitions:
+        - Name: proof
+          Image: !Sub '${Images.RepositoryUri}:proof'
+          Essential: true
+          Environment:
+            - {Name: BASE_URL, Value: !Sub 'http://${Alb.DNSName}'}
+            - {Name: S3_BUCKET, Value: !Ref Bucket}
+            - {Name: RUN_ID, Value: !Ref RunId}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: proof}
+Outputs:
+  Repository: {Value: !GetAtt Images.RepositoryUri}
+  BucketName: {Value: !Ref Bucket}
+  ClusterName: {Value: !Ref Cluster}
+  ProofDefinition: {Condition: RunWorkloads, Value: !Ref ProofTask}
+  ProofSubnet: {Value: !Ref SubnetA}
+  ProofSecurity: {Value: !Ref BrowserSecurity}

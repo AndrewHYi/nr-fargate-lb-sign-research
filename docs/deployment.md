@@ -1,0 +1,89 @@
+# Running the Fargate signing proof
+
+The manual **Commercial AWS proof** workflow builds all three container images from a recursive checkout, provisions a disposable CloudFormation stack, runs Chromium in that VPC, downloads verified evidence and deletes the stack. A successful job produces four viewport recordings and four JSON summaries. GovCloud verification requires its own run and region-specific setup.
+
+## Prepare a commercial AWS sandbox
+
+Use a dedicated sandbox account and a region with two available AZs, Fargate and application load balancers. The stack uses a VPC, two public subnets for outbound connectivity, an **internal** ALB, ECR, private S3 storage, CloudWatch Logs and three Fargate tasks. Budget for these resources and public IPv4 addresses until cleanup finishes.
+
+An account administrator must provision the GitHub OIDC provider and the sandbox deployment role before dispatch. Use the provider URL `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`, and a trust policy like the following. Substitute the sandbox account ID. If the default branch changes, update the trust subject.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"Federated": "arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com"},
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {
+      "StringEquals": {
+        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+        "token.actions.githubusercontent.com:sub": "repo:AndrewHYi/nr-fargate-lb-sign-research:ref:refs/heads/main"
+      }
+    }
+  }]
+}
+```
+
+The deployment role needs CloudFormation change-set, deployment, resource inspection and deletion permissions for `sublimate-proof-*` stacks. CloudFormation uses that role to manage the resources declared by the template, including networking, load balancing, ECS, ECR, CloudWatch Logs, IAM task/execution roles and S3. Allow creation and removal of their policies and tags, and `iam:PassRole` to ECS tasks for the stack roles. Precreate the ECS and Elastic Load Balancing service-linked roles or grant permission to create those two service-linked roles. The workflow also logs in to ECR and pushes images, launches and monitors the proof task, downloads the evidence, and stops services, aborts incomplete uploads and empties the stack-owned S3 paths during cleanup. Use the stack's resource list and the two scripts as the operation inventory when scoping a sandbox policy. [Stack resources](../infra/proof.yaml) · [Proof commands](../infra/run-proof.sh) · [Cleanup commands](../infra/cleanup.sh) · [AWS OIDC setup](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
+
+Set these **Actions repository variables** in the parent repository:
+
+| Variable | Value |
+| --- | --- |
+| `AWS_PROOF_ROLE_ARN` | ARN of the provisioned sandbox role |
+| `AWS_PROOF_REGION` | Commercial region, for example `us-east-2` |
+
+## Run the proof
+
+From the parent checkout, use a GitHub account that can dispatch the workflow on the default branch.
+
+```sh
+gh workflow run proof.yml --ref main -f operation=proof
+gh run list --workflow proof.yml --limit 3
+gh run watch <github-run-id> --exit-status
+```
+
+The stack is named `sublimate-proof-<github-run-id>-<attempt>`. Each job uses short-lived credentials. The workflow first creates the stack and its ECR repository, builds immutable image tags from the pinned checkouts, then updates the same stack to start the two services. A separate one-off Fargate task runs the browser. Public IPs provide outbound access to AWS APIs and ECR. The app security group accepts connections only from the internal ALB, which accepts HTTP only from the proof task. The browser treats that single internal HTTP origin as secure for Web Crypto. S3 traffic uses HTTPS.
+
+Each service has one task and two containers. The four ALB routes forward `/a/evaporate/*`, `/b/evaporate/*`, `/a/sublimate/*` and `/b/sublimate/*` to the named service and container. A and B share one application IAM role and receive separate temporary credentials from ECS. That role can operate on fixture and application state keys under this run. The separate browser role reads completed fixtures, checks cancellation, and writes artifacts to this run's evidence prefix. ECS execution permissions cover image pulls and log delivery. S3 bucket-level multipart listing applies to the disposable bucket, which belongs to a single run. [Fargate networking](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-networking.html) · [ECS multiple target groups](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/register-multiple-targetgroups.html) · [S3 IAM actions](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazons3.html)
+
+## Read and retain the evidence
+
+| Scenario | Required observation |
+| --- | --- |
+| Evaporate control | Configuration from A, six S3 parts signed by A, resolved upload promise, downloaded bytes matching the fixture SHA-256 |
+| Evaporate cross-task | Configuration from A, a successful signature response from B for part 1, a 4xx response on the actual S3 PUT containing an XML error code, rejected upload promise |
+| Sublimate success | S3 accepts all six parts, including presigned URLs from both A and B. The backend completes the upload and the downloaded bytes match the fixture SHA-256 |
+| Sublimate cancel | After S3 accepts part 1, the runner holds later PUTs and clicks Cancel. The add promise rejects, the backend aborts and S3 lists zero objects and zero open multipart uploads at the run's exact key |
+
+The fixture is 36 MiB in six 6 MiB parts. Byte `i` equals `i % 251`. Its SHA-256 is `1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a`. The runner associates each completed S3 PUT with its successful signing response, using the actual signature and, for Sublimate, the full presigned URL in memory. It reads the failure code from S3's XML and checks for an S3 request ID. Only allowlisted public fields enter the summary. The recording shows the demo viewport and its synthetic file and key. The runner exports all four cases together after their assertions pass.
+
+Download the successful run's artifact before its 30-day expiry. From the parent checkout, import the verified files and regenerate the two recording indexes:
+
+```sh
+run=123456789-1    # replace with GITHUB_RUN_ID-GITHUB_RUN_ATTEMPT
+artifact_dir=$(mktemp -d)
+gh run download "${run%-*}" --name "commercial-aws-proof-$run" --dir "$artifact_dir"
+node proof/import.mjs "$run" "$artifact_dir"
+git -C demos/evaporate status --short
+git -C demos/sublimate status --short
+```
+
+Review the eight files, then commit and push each demo's `recordings/` changes to its own repository and update the two submodule pointers in the parent. The importer checks all summaries and recording headers before copying, rejects conflicts with existing recordings, and adds direct links to each demo index. The GitHub deployment token has read access to source and publishes the workflow artifact.
+
+## Clean up an interrupted run
+
+The workflow uses a separate cleanup job with a fresh OIDC session, including after test failures. If a run was cancelled, timed out, or cleanup failed, dispatch the cleanup operation with the **original run and attempt**:
+
+```sh
+gh workflow run proof.yml --ref main -f operation=cleanup -f cleanup_run=123456789-1
+```
+
+Alternatively, use AWS CLI v2 and jq with an authorized session for the same sandbox account and region:
+
+```sh
+AWS_REGION=us-east-2 infra/cleanup.sh 123456789-1
+```
+
+The script verifies the stack tags and run parameter, stops the runner and services, aborts open uploads in its run prefix, deletes fixture and evidence keys and waits for stack deletion. The ECR repository deletes its own images with the stack. Repeating the command after deletion succeeds. A missing stack in a different region will also report absent, so check the original workflow's region. If cleanup reports a CloudFormation operation in progress, wait for that operation and rerun the same command.
