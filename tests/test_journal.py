@@ -1,5 +1,6 @@
 import concurrent.futures
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -36,6 +37,20 @@ class JournalTest(unittest.TestCase):
     def test_stop_without_a_curated_entry_writes_nothing(self):
         self.invoke("flush", {"transcript_path": "/private/session.json"})
         self.assertFalse(self.entries.exists())
+
+    def test_configured_stop_hooks_work_from_a_nested_directory(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        nested = self.root / "work-in-progress"
+        nested.mkdir()
+        for relative in (".codex/hooks.json", ".claude/settings.json"):
+            config = json.loads((SCRIPT.parents[1] / relative).read_text())
+            command = config["hooks"]["Stop"][0]["hooks"][0]["command"]
+            self.queue("from-" + relative.split("/")[0][1:])
+            subprocess.run(command, shell=True, cwd=nested, check=True,
+                           env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.root)},
+                           input=b'{"hook_event_name":"Stop"}')
+        self.assertEqual(sorted(p.stem for p in self.entries.glob("*.md")),
+                         ["from-claude", "from-codex"])
 
     def test_concurrent_hooks_and_producers_preserve_unique_entries(self):
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
