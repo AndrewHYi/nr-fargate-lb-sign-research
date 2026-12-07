@@ -14,6 +14,7 @@ stack="sublimate-proof-$run"
 deploy() {
   aws cloudformation deploy --stack-name "$stack" --template-file infra/proof.yaml \
     --capabilities CAPABILITY_IAM --parameter-overrides "RunId=$run" "ImagesReady=$1" \
+    "TaskPermissionsBoundary=${TASK_PERMISSIONS_BOUNDARY_ARN:-}" \
     --tags "Project=SublimateSigningProof" "ProofRun=$run"
 }
 outputs() {

@@ -9,7 +9,12 @@ Parameters:
     Type: String
     AllowedValues: ['yes', 'no']
     Default: 'no'
+  TaskPermissionsBoundary:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|arn:aws:iam::[0-9]{12}:policy/[A-Za-z0-9_+=,.@/-]+$'
 Conditions:
+  UseTaskBoundary: !Not [!Equals [!Ref TaskPermissionsBoundary, '']]
   RunWorkloads: !Equals [!Ref ImagesReady, 'yes']
 Resources:
   Vpc:
@@ -126,6 +131,7 @@ Resources:
   ExecutionRole:
     Type: AWS::IAM::Role
     Properties:
+      PermissionsBoundary: !If [UseTaskBoundary, !Ref TaskPermissionsBoundary, !Ref 'AWS::NoValue']
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -147,6 +153,7 @@ Resources:
   AppRole:
     Type: AWS::IAM::Role
     Properties:
+      PermissionsBoundary: !If [UseTaskBoundary, !Ref TaskPermissionsBoundary, !Ref 'AWS::NoValue']
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -176,6 +183,7 @@ Resources:
   BrowserRole:
     Type: AWS::IAM::Role
     Properties:
+      PermissionsBoundary: !If [UseTaskBoundary, !Ref TaskPermissionsBoundary, !Ref 'AWS::NoValue']
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:

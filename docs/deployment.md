@@ -26,12 +26,14 @@ For an already provisioned sandbox role, set the two repository variables below.
     "Condition": {
       "StringEquals": {
         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub": "repo:AndrewHYi/nr-fargate-lb-sign-research:ref:refs/heads/main"
+        "token.actions.githubusercontent.com:sub": "repo:AndrewHYi@3378171/nr-fargate-lb-sign-research@1487620215:ref:refs/heads/main"
       }
     }
   }]
 }
 ```
+
+The subject above matches the immutable owner and repository IDs returned by GitHub for this repository.
 
 The deployment role needs CloudFormation change-set, deployment, resource inspection and deletion permissions for `sublimate-proof-*` stacks. CloudFormation uses that role to manage the resources declared by the template, including networking, load balancing, ECS, ECR, CloudWatch Logs, IAM task/execution roles and S3. Allow creation and removal of their policies and tags, and `iam:PassRole` to ECS tasks for the stack roles. Precreate the ECS and Elastic Load Balancing service-linked roles or grant permission to create those two service-linked roles. The workflow also logs in to ECR and pushes images, launches and monitors the proof task, downloads the evidence, and stops services, aborts incomplete uploads and empties the stack-owned S3 paths during cleanup. Use the stack's resource list and the two scripts as the operation inventory when scoping a sandbox policy. [Stack resources](../infra/proof.yaml) · [Proof commands](../infra/run-proof.sh) · [Cleanup commands](../infra/cleanup.sh) · [AWS OIDC setup](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
 
@@ -41,6 +43,7 @@ Set these **Actions repository variables** in the parent repository:
 | --- | --- |
 | `AWS_PROOF_ROLE_ARN` | ARN of the provisioned sandbox role |
 | `AWS_PROOF_REGION` | Commercial region, for example `us-east-2` |
+| `AWS_PROOF_TASK_BOUNDARY_ARN` | Optional account-owned permissions boundary for the three generated ECS roles. Set this when the deployment policy requires it for `iam:CreateRole`. |
 
 ## Run the proof
 
