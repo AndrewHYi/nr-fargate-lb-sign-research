@@ -78,7 +78,8 @@ export function validateSummary(data, run, scenario) {
   if (legacy) fields.push('configurationTask');
   if (finished) fields.push('downloadedBytes', 'downloadedSha256', 'fixtureSha256');
   if (scenario === 'success') fields.push('completionHttpStatus');
-  if (scenario === 'cancel') fields.push('abortHttpStatus', 'completedObjects', 'remainingMultipartUploads');
+  if (!finished) fields.push('completedObjects', 'remainingMultipartUploads');
+  if (scenario === 'cancel') fields.push('abortHttpStatus');
   exactFields(data, fields);
   check(data.environment === 'commercial AWS' && /^[a-z]{2}(?:-[a-z]+)+-\d$/.test(data.region) &&
     !/^(cn-|us-gov-|us-is)/.test(data.region), 'invalid evidence region or partition');
@@ -91,8 +92,9 @@ export function validateSummary(data, run, scenario) {
   if (finished) check(data.downloadedBytes === fixtureBytes && data.downloadedSha256 === fixtureHash &&
     data.fixtureSha256 === fixtureHash, 'incorrect fixture digest or size');
   if (scenario === 'success') check(data.completionHttpStatus === 200, 'expected backend completion success');
-  if (scenario === 'cancel') check(data.abortHttpStatus === 200 && data.completedObjects === 0 &&
-    data.remainingMultipartUploads === 0, 'cancelled upload has outstanding work');
+  if (!finished) check(data.completedObjects === 0 && data.remainingMultipartUploads === 0,
+    'failed or cancelled upload has outstanding work');
+  if (scenario === 'cancel') check(data.abortHttpStatus === 200, 'missing successful abort');
   check(Array.isArray(data.parts) && data.parts.length > 0, 'missing parts');
   for (const part of data.parts) {
     const partFields = ['partNumber', 'signerTask', 'signerHttpStatus', 's3HttpStatus'];

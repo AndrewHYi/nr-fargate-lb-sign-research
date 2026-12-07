@@ -1,0 +1,178 @@
+import { execFileSync, fork, spawn } from 'node:child_process';
+import { randomBytes, createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer, request } from 'node:http';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile, copyFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as pause } from 'node:timers/promises';
+import { S3Client, CreateBucketCommand, ListMultipartUploadsCommand } from '@aws-sdk/client-s3';
+import { AssumeRoleCommand, STSClient } from '@aws-sdk/client-sts';
+import { chromium } from 'playwright';
+import { runCase } from '../browser-case.mjs';
+import { check, ProofCheck, scenarios } from '../evidence.mjs';
+
+const [binary, destination] = process.argv.slice(2);
+check(binary && destination, 'Expected verified MinIO executable and output directory');
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const bucket = 'proof-bucket', region = 'us-east-1', domain = 's3.localhost';
+const run = 'local-' + randomBytes(8).toString('hex');
+const s3Origin = 'http://' + bucket + '.' + domain;
+const release = 'RELEASE.2025-09-07T16-13-09Z';
+
+async function listen(server) {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return server.address().port;
+}
+
+function forward(incoming, outgoing, port, headers) {
+  const upstream = request({host: '127.0.0.1', port, path: incoming.url, method: incoming.method, headers},
+    res => { outgoing.writeHead(res.statusCode, res.headers); res.pipe(outgoing); });
+  upstream.on('error', () => { outgoing.destroy(); });
+  incoming.on('aborted', () => upstream.destroy());
+  incoming.pipe(upstream);
+}
+
+function closeServer(server) {
+  server.closeAllConnections();
+  return new Promise(resolve => server.close(resolve));
+}
+
+async function runProof() {
+  const temp = await mkdtemp(join(tmpdir(), 'sublimate-minio-'));
+  const cleanup = [() => rm(temp, {recursive: true, force: true})];
+  const env = {PATH: process.env.PATH, TMPDIR: temp, AWS_EC2_METADATA_DISABLED: 'true'};
+  // Track the child processes alongside the temporary storage directory for normal and interrupted runs.
+  function manage(child) {
+    const stopped = once(child, 'exit').catch(() => {});
+    cleanup.push(async () => { child.kill(); await stopped; });
+    return child;
+  }
+  let terminating = false;
+  async function stop(signal) {
+    if (terminating) return;
+    terminating = true;
+    while (cleanup.length) await cleanup.pop()();
+    if (signal) process.exit(130);
+  }
+  const interrupt = () => { void stop(true); };
+  process.once('SIGTERM', interrupt);
+  process.once('SIGINT', interrupt);
+  try {
+    const reservation = createServer();
+    const storagePort = await listen(reservation);
+    await new Promise(resolve => reservation.close(resolve));
+    const endpoint = 'http://127.0.0.1:' + storagePort;
+    const credentials = {accessKeyId: randomBytes(12).toString('hex'), secretAccessKey: randomBytes(32).toString('hex')};
+    const version = execFileSync(binary, ['--version'], {env, encoding: 'utf8'});
+    check(version.includes(release), 'Unexpected MinIO release');
+    await mkdir(join(temp, 'certs'));
+    const minio = manage(spawn(binary, ['server', join(temp, 'store'), '--address', '127.0.0.1:' + storagePort,
+      '--console-address', '127.0.0.1:0', '--certs-dir', join(temp, 'certs'), '--quiet'], {env: {...env, MINIO_BROWSER: 'off', MINIO_DOMAIN: domain,
+      MINIO_ROOT_USER: credentials.accessKeyId, MINIO_ROOT_PASSWORD: credentials.secretAccessKey}, stdio: 'ignore'}));
+    let healthy = false;
+    for (let i = 0; i < 150 && minio.exitCode === null; i++) {
+      healthy = await fetch(endpoint + '/minio/health/ready').then(r => r.ok, () => false);
+      if (healthy) break;
+      await pause(200);
+    }
+    check(healthy, 'MinIO did not become ready on loopback');
+    const opts = {region, endpoint, credentials, maxAttempts: 1};
+    const client = new S3Client({...opts, forcePathStyle: true, requestChecksumCalculation: 'WHEN_REQUIRED'});
+    const sts = new STSClient(opts);
+    cleanup.push(() => { client.destroy(); sts.destroy(); });
+    await client.send(new CreateBucketCommand({Bucket: bucket}));
+    // MinIO reads multipart SHA-256 from a header. The AWS SDK hoists it into the signed query.
+    // Duplicate that value on the local storage hop. Preserve the signed Host, query and body byte-for-byte.
+    const storageAdapter = createServer((incoming, outgoing) => {
+      const headers = {...incoming.headers};
+      if (incoming.method === 'PUT') {
+        const checksum = new URL(incoming.url, endpoint).searchParams.get('x-amz-checksum-sha256');
+        if (checksum && !headers['x-amz-checksum-sha256']) headers['x-amz-checksum-sha256'] = checksum;
+      }
+      forward(incoming, outgoing, storagePort, headers);
+    });
+    const adapterPort = await listen(storageAdapter);
+    const browserStorage = 'http://127.0.0.1:' + adapterPort;
+    cleanup.push(() => closeServer(storageAdapter));
+    const ports = {};
+    const sessions = [];
+    for (const task of ['A','B']) {
+      const reply = await sts.send(new AssumeRoleCommand({
+        RoleArn: 'arn:aws:iam::000000000000:role/proof', RoleSessionName: 'proof-' + task, DurationSeconds: 3600,
+        Policy: JSON.stringify({Version: '2012-10-17', Statement: [{Effect: 'Allow', Action: 's3:*',
+          Resource: ['arn:aws:s3:::' + bucket, 'arn:aws:s3:::' + bucket + '/*']}]}),
+      }));
+      const {AccessKeyId: accessKeyId, SecretAccessKey: secretAccessKey, SessionToken: sessionToken} = reply.Credentials;
+      check(accessKeyId && secretAccessKey && sessionToken, 'MinIO STS did not issue temporary credentials');
+      const identity = {accessKeyId, secretAccessKey, sessionToken};
+      sessions.push(identity);
+      const child = manage(fork(new URL('task.mjs', import.meta.url), {env, stdio: ['ignore','ignore','inherit','ipc']}));
+      const ready = Promise.race([once(child, 'message'), once(child, 'exit').then(() => {
+        throw new Error('Task exited before readiness');
+      })]);
+      child.send({config: {bucket, run, region, task, s3Origin}, endpoint: browserStorage, credentials: identity});
+      const [listeners] = await ready;
+      for (const [demo, port] of Object.entries(listeners)) ports[task.toLowerCase() + '/' + demo] = port;
+    }
+    check(Object.keys(sessions[0]).every(k => sessions[0][k] !== sessions[1][k]), 'Task sessions are not distinct');
+
+    const proxy = createServer((incoming, outgoing) => {
+      const port = ports[incoming.url.split('/').slice(1, 3).join('/')];
+      if (!port) { outgoing.writeHead(404).end(); return; }
+      forward(incoming, outgoing, port, incoming.headers);
+    });
+    const origin = 'http://127.0.0.1:' + await listen(proxy);
+    cleanup.push(() => closeServer(proxy));
+    // Stock Evaporate signs hostname without a port. Chromium preserves Host while connecting to the ephemeral socket.
+    const browser = await chromium.launch({headless: process.env.HEADED !== '1', args: ['--no-proxy-server',
+      '--host-resolver-rules=MAP ' + new URL(s3Origin).hostname + ' 127.0.0.1:' + adapterPort]});
+    cleanup.push(() => browser.close());
+    function storageKey(url) {
+      if (url.origin === s3Origin) return url.pathname.slice(1);
+      if (url.origin === browserStorage && url.pathname.startsWith('/' + bucket + '/')) return url.pathname.slice(bucket.length + 2);
+    }
+    function revision(path) {
+      const git = args => execFileSync('git', ['-C', resolve(root, path), ...args], {encoding: 'utf8'}).trim();
+      return {commit: git(['rev-parse', 'HEAD']), dirty: Boolean(git(['status', '--porcelain']))};
+    }
+    const sha256 = async path => createHash('sha256').update(await readFile(path)).digest('hex');
+    const provenance = {parent: revision(root)};
+    for (const demo of ['evaporate','sublimate']) {
+      const path = join(root, 'demos', demo);
+      provenance[demo] = {...revision(path), browserBundleSha256: await sha256(join(path, 'dist/app.js'))};
+    }
+    provenance.library = revision('packages/sublimate');
+    const output = resolve(destination);
+    await mkdir(dirname(output), {recursive: true});
+    const staged = await mkdtemp(join(dirname(output), '.minio-recordings-'));
+    cleanup.push(() => rm(staged, {recursive: true, force: true}));
+    for (const scenario of Object.keys(scenarios)) {
+      console.log('Running local MinIO case ' + scenario);
+      const {result, videoPath} = await runCase(browser, temp, scenario, {origin, storageKey, client, bucket, run, label: 'Local MinIO'});
+      const active = await client.send(new ListMultipartUploadsCommand({Bucket: bucket}));
+      check(!active.IsTruncated && !active.Uploads?.length, 'MinIO reported an orphaned multipart upload');
+      const summary = {environment: 'Local MinIO', storageRelease: release,
+        checksumCompatibility: 'Signed query SHA-256 copied to the request header for MinIO', run, provenance,
+        distinctTemporarySessions: true, ...result, remainingMultipartUploads: 0};
+      await writeFile(join(staged, scenario + '.json'), JSON.stringify(summary, null, 2) + '\n');
+      await copyFile(videoPath, join(staged, scenario + '.webm'));
+      console.log(scenario + ' verified: ' + result.outcome);
+    }
+    // Publish a complete set in one rename. A nonempty destination cannot be replaced.
+    await rename(staged, output);
+    console.log('Verified recordings and sanitized receipts: ' + output);
+  } finally {
+    await stop(false);
+    process.removeListener('SIGTERM', interrupt);
+    process.removeListener('SIGINT', interrupt);
+  }
+}
+
+runProof().catch(error => {
+  // Storage errors can contain signed URLs or request details. Print only approved diagnostics.
+  console.error(error instanceof ProofCheck ? error.message : 'Local proof stopped: ' + (error.code ?? error.name));
+  process.exitCode = 1;
+});
