@@ -44,22 +44,23 @@ export function describeParts(records, responses, key) {
 }
 
 export function validateCase(scenario, rows) {
-  if (scenario === 'cross') {
-    check(rows.some(r => r.partNumber === 1 && r.signerTask === 'B' && r.s3HttpStatus >= 400 && r.s3HttpStatus < 500 && r.s3ErrorCode),
-      'missing S3 error response for part signed by B');
-    return;
-  }
   if (scenario === 'cancel') {
     check(rows.some(r => r.partNumber === 1 && r.s3HttpStatus === 200), 'cancellation preceded the first accepted part');
     return;
   }
-  const accepted = rows.filter(r => r.s3HttpStatus === 200);
-  const issuers = new Set(accepted.map(r => r.signerTask));
-  check(accepted.length > 0 && issuers.has('A'), 'missing successful A-signed S3 part');
-  if (scenario === 'control') {
-    check(rows.every(r => r.signerTask === 'A'), 'control used a second signer');
-  } else {
-    check(issuers.has('B'), 'missing successful B-signed S3 part');
+  for (let part = 1; part <= 6; part++) {
+    const attempts = rows.filter(r => r.partNumber === part);
+    const signer = part === 6 && scenario !== 'control' ? 'B' : 'A';
+    check(attempts.length && attempts.every(r => r.signerTask === signer && r.signerHttpStatus === 200),
+      'missing or unexpected signer for part ' + part);
+    if (scenario === 'cross' && part === 6) {
+      check(attempts.every(r => r.s3HttpStatus !== 200) && attempts.some(r =>
+        r.s3HttpStatus === 403 && r.s3ErrorCode === 'SignatureDoesNotMatch'),
+      'part 6 did not yield the expected signature error; observed ' +
+        attempts.map(r => /^[A-Za-z][A-Za-z0-9]{0,79}$/.test(r.s3ErrorCode) ? r.s3ErrorCode : r.s3HttpStatus).join(', '));
+    } else {
+      check(attempts.some(r => r.s3HttpStatus === 200), 'missing accepted receipt for part ' + part);
+    }
   }
 }
 

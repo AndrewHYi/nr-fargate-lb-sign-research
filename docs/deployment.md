@@ -6,7 +6,15 @@ The manual **Commercial AWS proof** workflow builds all three container images f
 
 Use a dedicated sandbox account and a region with two available AZs, Fargate and application load balancers. The stack uses a VPC, two public subnets for outbound connectivity, an **internal** ALB, ECR, private S3 storage, CloudWatch Logs and three Fargate tasks. Budget for these resources and public IPv4 addresses until cleanup finishes.
 
-An account administrator must provision the GitHub OIDC provider and the sandbox deployment role before dispatch. Use the provider URL `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`, and a trust policy like the following. Substitute the sandbox account ID. If the default branch changes, update the trust subject.
+The research repository uses `us-east-2` and the role name `SublimateProofGitHubActions`. An account administrator with AWS CLI, jq, GitHub CLI and repository administration access can connect an approved sandbox deployment policy in one command.
+
+```sh
+AWS_PROFILE=sandbox infra/connect-sandbox.sh "$DEPLOYMENT_POLICY_ARN"
+```
+
+Use the ARN of a customer-managed policy in that sandbox. Its required services and operations are listed below. The helper reuses the account's GitHub OIDC provider or creates it, deploys the named role, and sets the two GitHub variables from the verified stack output. To remove the role, delete the `SublimateProofGitHubAccess` stack. The account's shared OIDC provider has a separate lifecycle. [Role template](../infra/sandbox-role.yaml)
+
+For an already provisioned sandbox role, set the two repository variables below. Its trust policy must identify the GitHub issuer, the STS audience and this repository's default branch. Substitute the sandbox account ID.
 
 ```json
 {
@@ -53,7 +61,7 @@ Each service has one task and two containers. The four ALB routes forward `/a/ev
 | Scenario | Required observation |
 | --- | --- |
 | Evaporate control | Configuration from A, six S3 parts signed by A, resolved upload promise, downloaded bytes matching the fixture SHA-256 |
-| Evaporate cross-task | Configuration from A, a successful signature response from B for part 1, a 4xx response on the actual S3 PUT containing an XML error code, rejected upload promise |
+| Evaporate cross-task | Configuration from A, parts 1–5 accepted with A's signatures, a successful signature response from B for part 6, then HTTP 403 and `SignatureDoesNotMatch` on the actual S3 PUT. The upload promise rejects. |
 | Sublimate success | S3 accepts all six parts, including presigned URLs from both A and B. The backend completes the upload and the downloaded bytes match the fixture SHA-256 |
 | Sublimate cancel | After S3 accepts part 1, the runner holds later PUTs and clicks Cancel. The add promise rejects, the backend aborts and S3 lists zero objects and zero open multipart uploads at the run's exact key |
 
