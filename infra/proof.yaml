@@ -156,7 +156,8 @@ Resources:
       PayloadFormatVersion: '1.0'
       RequestParameters:
         'overwrite:path': '$request.path'
-        'overwrite:header.Host': '$context.domainName'
+        # API Gateway requires a literal Host mapping. CloudFormation resolves this before deployment.
+        'overwrite:header.Host': !Sub '${PublicApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
   PublicRoute:
     Type: AWS::ApiGatewayV2::Route
     Condition: EnablePublicDemo
