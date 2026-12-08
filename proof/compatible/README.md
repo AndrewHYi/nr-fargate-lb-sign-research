@@ -44,6 +44,8 @@ HEADED=1 ./proof/compatible/run.sh "$results"
 
 The runner clicks **Upload test image** in each scenario and **Cancel** in each cancellation case. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory. It writes one WebM and one JSON receipt for every case. The four baseline cases plus two per registered implementation currently produce ten of each.
 
+The patched EvaporateJS run records task B’s accepted sixth PUT and a matching 36 MiB download. A separate run cancels after the first accepted PUT and checks the object and open-upload counts. [MinIO upload receipt](../../docs/evidence/48158162210-1/evaporate-patched/success.json) · [MinIO cancellation receipt](../../docs/evidence/48158162210-1/evaporate-patched/cancel.json) · [CI recordings and receipts](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/48158162210/artifacts/16214897580)
+
 Watch for **“cross verified: failed”** in the terminal. This is the expected outcome for stock Evaporate after MinIO rejects the sixth PUT. The full run succeeds when all four baseline scenarios and both scenarios for each registered candidate match their expected results.
 
 ## 4. Compare the sixth PUT
