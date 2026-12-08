@@ -10,7 +10,14 @@ Each **Fixture bytes** tile previews the first 256 bytes of a part. Select it to
 
 ## Test another uploader
 
-**Serial Fetch** is the third demo. It uploads one part at a time with native browser fetch against the same two signing tasks. Open it from the live session index or either app’s top navigation. Each registered implementation gets its own link and runs through successful upload and mid-upload cancellation in the shared proof. The passing case checks the downloaded file’s SHA-256. The cancellation case checks that storage has no completed object or open multipart upload for that key. [Add a module and demo](./docs/add-an-implementation.md)
+**Demos 2 and 3 use the same signing fix.** Each task returns a complete presigned S3 URL with its own credentials and signature. When task B signs part 6, the browser uses B’s URL and S3 accepts the part.
+
+| Demo | What it demonstrates | How the browser sends the parts |
+| --- | --- | --- |
+| 2 · Sublimate | The signing fix lets the upload finish after the handoff that fails in Demo 1. | Requests up to five URLs at once, uploads up to five parts in parallel with XHR, and retries transient failures. |
+| 3 · Serial Fetch | A separately written uploader can use the same signing API and pass the same tests. | Requests one URL, uploads that part with native `fetch()`, and waits for S3 before requesting the next. Each part gets one attempt. |
+
+Open either uploader from the live session index or an app’s top navigation. Each registered implementation gets its own link and runs through successful upload and mid-upload cancellation in the shared proof. The passing case checks the downloaded file’s SHA-256. The cancellation case checks that storage has no completed object or open multipart upload for that key. [Add a module and demo](./docs/add-an-implementation.md)
 
 ## Recordings and S3 results
 
