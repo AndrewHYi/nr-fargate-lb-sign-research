@@ -1,6 +1,8 @@
 # Add an uploader implementation and demo
 
-Every registered uploader gets its own browser demo, fixture inspector, developer trace, and two integration cases. EvaporateJS remains the failing cross-task control. The pinned Sublimate library remains the passing baseline. The **Serial Fetch** example implements the upload independently with native fetch, one part at a time, with no retry logic. All three use the existing Fargate services.
+Every registered uploader gets its own browser demo, fixture inspector, developer trace, and two integration cases. Demo 1 (EvaporateJS) shows S3 rejecting part 6 when the signer changes. Demo 2 (Sublimate) demonstrates the fix. The browser uses the complete S3 URL issued by the signing task, keeping that task’s credentials and signature together.
+
+Demo 3 (Serial Fetch) shows what changes when you supply your own uploader. It uses the same signing API, Fargate tasks, and fixture as Demo 2. Sublimate batches URL requests, uploads up to five parts concurrently with XHR, and retries transient failures. Serial Fetch requests and uploads one part at a time with native `fetch()`, making one attempt per part. The harness tests the same successful handoff and cancellation for both.
 
 ## Start with a module
 
