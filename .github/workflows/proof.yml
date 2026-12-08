@@ -1,25 +1,72 @@
 name: Commercial AWS proof
 on:
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       operation:
-        description: Run privately, open a one-hour public demo, or clean up
+        description: Run privately, open a public demo, or clean up
         type: choice
         options: [proof, public-demo, cleanup]
         default: proof
+      viewing_hours:
+        description: Public viewing hours after verification
+        type: choice
+        default: '1'
+        options: ['1', '72']
       cleanup_run:
         description: Previous RUN_ID-ATTEMPT (required for cleanup)
         type: string
 permissions: {}
 concurrency:
-  group: ${{ inputs.operation == 'public-demo' && 'public-fargate-session' || format('proof-{0}', github.run_id) }}
+  group: ${{ inputs.operation == 'proof' && format('proof-{0}', github.run_id) || 'public-fargate-session' }}
   cancel-in-progress: false
 env:
   AWS_REGION: ${{ vars.AWS_PROOF_REGION }}
   AWS_PAGER: ''
 jobs:
+  select:
+    if: github.repository == 'AndrewHYi/nr-fargate-lb-sign-research' && github.ref_name == github.event.repository.default_branch
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      operation: ${{ steps.target.outputs.operation }}
+      run: ${{ steps.target.outputs.run }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: target
+        name: Reserve a new public session or select a run for cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+          HOURS: ${{ inputs.viewing_hours }}
+          CLEANUP_RUN: ${{ inputs.cleanup_run }}
+        run: |
+          set -euo pipefail
+          run="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if [[ $GITHUB_EVENT_NAME == schedule ]]; then
+            run=$(infra/publish-session.sh due)
+            [[ -n $run ]] || exit 0
+            OPERATION=cleanup
+          elif [[ $OPERATION == public-demo ]]; then
+            [[ $HOURS == 1 || $HOURS == 72 ]] || { echo 'Select 1 or 72 viewing hours' >&2; exit 2; }
+            startup_deadline=$(date -u --date='+2 hours' '+%Y-%m-%dT%H:%M:%SZ')
+            infra/publish-session.sh reserve "$run" "$startup_deadline"
+          elif [[ $OPERATION == cleanup ]]; then
+            run=$CLEANUP_RUN
+            [[ $run =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]] || { echo 'Invalid cleanup run ID' >&2; exit 2; }
+          else
+            [[ $OPERATION == proof ]] || { echo 'Unknown operation' >&2; exit 2; }
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "operation=$OPERATION" >> "$GITHUB_OUTPUT"
   proof:
-    if: inputs.operation != 'cleanup' && github.repository == 'AndrewHYi/nr-fargate-lb-sign-research' && github.ref_name == github.event.repository.default_branch
+    needs: select
+    if: needs.select.outputs.operation == 'proof' || needs.select.outputs.operation == 'public-demo'
     permissions:
       contents: read
       id-token: write
@@ -27,14 +74,17 @@ jobs:
     timeout-minutes: 65
     outputs:
       origin: ${{ steps.public.outputs.origin }}
-      run: ${{ steps.identity.outputs.run }}
     steps:
-      - id: identity
-        run: echo "run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Confirm this public run still owns its startup reservation
+        if: inputs.operation == 'public-demo'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROOF_RUN: ${{ needs.select.outputs.run }}
+        run: infra/publish-session.sh require-starting "$PROOF_RUN"
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
         with:
           role-to-assume: ${{ vars.AWS_PROOF_ROLE_ARN }}
@@ -44,19 +94,24 @@ jobs:
       - name: Run comparison inside the VPC and download verified evidence
         env:
           OPERATION: ${{ inputs.operation }}
+          PROOF_RUN: ${{ needs.select.outputs.run }}
+          PROOF_TEMPLATE_URL: ${{ vars.AWS_PROOF_TEMPLATE_URL }}
+          PROOF_CFN_ROLE_ARN: ${{ vars.AWS_PROOF_CFN_ROLE_ARN }}
           TASK_PERMISSIONS_BOUNDARY_ARN: ${{ vars.AWS_PROOF_TASK_BOUNDARY_ARN }}
-        run: infra/run-proof.sh "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/proof-results" "$OPERATION"
+        run: infra/run-proof.sh "$PROOF_RUN" "$RUNNER_TEMP/proof-results" "$OPERATION"
       - name: Read the disposable public endpoint
         id: public
         if: inputs.operation == 'public-demo'
+        env:
+          PROOF_RUN: ${{ needs.select.outputs.run }}
         run: |
-          origin=$(aws cloudformation describe-stacks --stack-name "sublimate-proof-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+          origin=$(aws cloudformation describe-stacks --stack-name "sublimate-proof-$PROOF_RUN" \
             --query "Stacks[0].Outputs[?OutputKey=='PublicOrigin'].OutputValue | [0]" --output text)
           [[ $origin == https://*.execute-api."$AWS_REGION".amazonaws.com ]]
           echo "origin=$origin" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: commercial-aws-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          name: commercial-aws-proof-${{ needs.select.outputs.run }}
           path: ${{ runner.temp }}/proof-results/
           if-no-files-found: error
           retention-days: 30
@@ -84,50 +139,65 @@ jobs:
           npm ci --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium
           node check-public.mjs "$ORIGIN"
-      - name: Publish the links for the one-hour session
-        env:
-          ORIGIN: ${{ needs.proof.outputs.origin }}
-        run: |
-          set -euo pipefail
-          before="$ORIGIN/a/evaporate/?scenario=cross"
-          after="$ORIGIN/a/sublimate/?scenario=success"
-          closes=$(date -u --date='+1 hour' '+%Y-%m-%d %H:%M UTC')
-          {
-            echo "Open either link and click **Upload fixture**. Cleanup is scheduled for approximately $closes."
-            echo
-            echo "- [Before · EvaporateJS]($before)"
-            echo "- [After · Sublimate]($after)"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-  viewing_window:
-    needs: [proof, public_check]
+  publish:
+    needs: [select, proof, public_check]
     permissions:
       contents: write
+      id-token: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Publish the verified links to the live session index
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_PROOF_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: publish-${{ github.run_id }}-${{ github.run_attempt }}
+          mask-aws-account-id: true
+      - name: Arm AWS expiry and publish the verified public links
         env:
           GH_TOKEN: ${{ github.token }}
           ORIGIN: ${{ needs.proof.outputs.origin }}
-          PROOF_RUN: ${{ needs.proof.outputs.run }}
-        run: infra/publish-session.sh open "$PROOF_RUN" "$ORIGIN"
-      - name: Keep the verified demos available for one hour
-        run: sleep 3600
+          PROOF_RUN: ${{ needs.select.outputs.run }}
+          HOURS: ${{ inputs.viewing_hours }}
+        run: |
+          set -euo pipefail
+          infra/publish-session.sh require-starting "$PROOF_RUN"
+          [[ $HOURS == 1 || $HOURS == 72 ]] || { echo 'Select 1 or 72 viewing hours' >&2; exit 2; }
+          deadline=$(date -u --date="+$HOURS hours" '+%Y-%m-%dT%H:%M:%SZ')
+          infra/arm-expiry.sh "$PROOF_RUN" "$deadline"
+          infra/publish-session.sh open "$PROOF_RUN" "$ORIGIN" "$deadline"
+          {
+            echo "Open either link and click **Upload fixture**. The viewing window ends at **$deadline**."
+            echo
+            echo "- [Before · EvaporateJS]($ORIGIN/a/evaporate/?scenario=cross)"
+            echo "- [After · Sublimate]($ORIGIN/a/sublimate/?scenario=success)"
+          } >> "$GITHUB_STEP_SUMMARY"
   cleanup:
-    needs: [proof, public_check, viewing_window]
-    if: always() && github.repository == 'AndrewHYi/nr-fargate-lb-sign-research' && github.ref_name == github.event.repository.default_branch
+    needs: [select, proof, public_check, publish]
+    if: >-
+      always() && needs.select.result == 'success' && needs.select.outputs.run != '' &&
+      (needs.select.outputs.operation == 'cleanup' || needs.select.outputs.operation == 'proof' ||
+      (needs.select.outputs.operation == 'public-demo' && needs.publish.result != 'success'))
     permissions:
-      contents: read
+      contents: write
       id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 55
+    env:
+      PROOF_RUN: ${{ needs.select.outputs.run }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Remove public links and keep the run reserved for cleanup retries
+        if: needs.select.outputs.operation != 'proof'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: infra/publish-session.sh retire "$PROOF_RUN"
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
         with:
           role-to-assume: ${{ vars.AWS_PROOF_ROLE_ARN }}
@@ -135,27 +205,9 @@ jobs:
           role-session-name: cleanup-${{ github.run_id }}-${{ github.run_attempt }}
           mask-aws-account-id: true
       - name: Remove disposable stack and contents
-        env:
-          OPERATION: ${{ inputs.operation }}
-          CLEANUP_RUN: ${{ inputs.cleanup_run }}
-          PROVISIONED_RUN: ${{ needs.proof.outputs.run }}
-        run: |
-          run=${PROVISIONED_RUN:-"$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"}
-          if [[ $OPERATION == cleanup ]]; then run="$CLEANUP_RUN"; fi
-          infra/cleanup.sh "$run"
-  close_index:
-    needs: [proof, viewing_window]
-    if: always() && inputs.operation != 'proof' && github.repository == 'AndrewHYi/nr-fargate-lb-sign-research' && github.ref_name == github.event.repository.default_branch
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - name: Close this session's entry while AWS cleanup runs
+        run: infra/cleanup.sh "$PROOF_RUN"
+      - name: Release the reservation after confirming stack deletion
+        if: needs.select.outputs.operation != 'proof'
         env:
           GH_TOKEN: ${{ github.token }}
-          PROOF_RUN: ${{ inputs.operation == 'cleanup' && inputs.cleanup_run || needs.proof.outputs.run }}
         run: infra/publish-session.sh close "$PROOF_RUN"

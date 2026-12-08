@@ -1,0 +1,245 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Account-owned template approval and least-privilege roles for the signing proof.
+Parameters:
+  TemplateDigest:
+    Type: String
+    AllowedPattern: '[a-f0-9]{64}'
+Resources:
+  Templates:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      OwnershipControls: {Rules: [{ObjectOwnership: BucketOwnerEnforced}]}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+  TaskBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Maximum permissions for the short-lived tasks and the expiry function.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: '*'
+            Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
+          - Effect: Allow
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+            Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/sublimate-proof-*'
+          - Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource:
+              - !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:sublimate-proof-*:*'
+              - !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/sp-*-expiry:*'
+          - Effect: Allow
+            Action: [s3:ListBucket, s3:ListBucketMultipartUploads]
+            Resource: 'arn:aws:s3:::sublimate-proof-*-bucket-*'
+            Condition: {StringEquals: {'s3:ResourceAccount': !Ref 'AWS::AccountId'}}
+          - Effect: Allow
+            Action: [s3:GetObject, s3:PutObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
+            Resource: ['arn:aws:s3:::sublimate-proof-*-bucket-*/runs/*', 'arn:aws:s3:::sublimate-proof-*-bucket-*/evidence/*']
+            Condition: {StringEquals: {'s3:ResourceAccount': !Ref 'AWS::AccountId'}}
+          - Effect: Allow
+            Action: ecs:UpdateService
+            Resource: !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/sublimate-proof-*/*'
+            Condition: {ArnLike: {'aws:PrincipalArn': !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-ExpiryRole-*'}}
+          - Effect: Allow
+            Action: elasticloadbalancing:DeleteLoadBalancer
+            Resource: !Sub 'arn:aws:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:loadbalancer/app/sp-*/*'
+            Condition: {ArnLike: {'aws:PrincipalArn': !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-ExpiryRole-*'}}
+          - Effect: Allow
+            Action: apigateway:DELETE
+            Resource: !Sub 'arn:aws:apigateway:${AWS::Region}::/apis/*/stages/$default'
+            Condition:
+              ArnLike: {'aws:PrincipalArn': !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-ExpiryRole-*'}
+              StringEquals: {'aws:ResourceTag/Project': SublimateSigningProof}
+  Execution:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudformation.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ProofResources
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub '${Templates.Arn}/approved/${TemplateDigest}.yaml'
+              - Effect: Allow
+                Action: iam:CreateRole
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-*Role-*'
+                Condition: {ArnEquals: {'iam:PermissionsBoundary': !Ref TaskBoundary}}
+              - Effect: Allow
+                Action: [iam:GetRole, iam:GetRolePolicy, iam:ListRolePolicies, iam:ListAttachedRolePolicies, iam:TagRole, iam:UntagRole, iam:PutRolePolicy, iam:DeleteRolePolicy, iam:DeleteRole]
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-*Role-*'
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource:
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-AppRole-*'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-BrowserRole-*'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-ExecutionRole-*'
+                Condition: {StringEquals: {'iam:PassedToService': ecs-tasks.amazonaws.com}}
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-ExpiryRole-*'
+                Condition: {StringEquals: {'iam:PassedToService': lambda.amazonaws.com}}
+              - Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource:
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing'
+                  - !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/ops.apigateway.amazonaws.com/AWSServiceRoleForAPIGateway'
+                Condition: {StringEquals: {'iam:AWSServiceName': [ecs.amazonaws.com, elasticloadbalancing.amazonaws.com, ops.apigateway.amazonaws.com]}}
+              - Effect: Allow
+                Action: [ec2:DescribeAvailabilityZones, ec2:DescribeInstances, ec2:DescribeInternetGateways, ec2:DescribeIpamPools, ec2:DescribeNetworkAcls, ec2:DescribeNetworkInterfaces, ec2:DescribeRouteTables, ec2:DescribeSecurityGroups, ec2:DescribeSecurityGroupRules, ec2:DescribeSubnets, ec2:DescribeVpnGateways, ec2:DescribeVpcAttribute, ec2:DescribeVpcEncryptionControls, ec2:DescribeVpcs]
+                Resource: '*'
+                Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
+              - Effect: Allow
+                Action: [ec2:CreateVpc, ec2:ModifyVpcAttribute, ec2:DeleteVpc, ec2:CreateSubnet, ec2:ModifySubnetAttribute, ec2:DeleteSubnet, ec2:CreateRouteTable, ec2:DeleteRouteTable, ec2:AssociateRouteTable, ec2:DisassociateRouteTable, ec2:ReplaceRouteTableAssociation, ec2:CreateRoute, ec2:ReplaceRoute, ec2:DeleteRoute, ec2:CreateInternetGateway, ec2:DeleteInternetGateway, ec2:AttachInternetGateway, ec2:DetachInternetGateway, ec2:CreateSecurityGroup, ec2:DeleteSecurityGroup, ec2:AuthorizeSecurityGroupIngress, ec2:RevokeSecurityGroupIngress, ec2:AuthorizeSecurityGroupEgress, ec2:RevokeSecurityGroupEgress, ec2:CreateTags, ec2:DeleteTags]
+                Resource:
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:vpc/*'
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*'
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:internet-gateway/*'
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:route-table/*'
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
+                  - !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:security-group-rule/*'
+              - Effect: Allow
+                Action: [elasticloadbalancing:DescribeLoadBalancers, elasticloadbalancing:DescribeLoadBalancerAttributes, elasticloadbalancing:DescribeCapacityReservation, elasticloadbalancing:DescribeListeners, elasticloadbalancing:DescribeListenerAttributes, elasticloadbalancing:DescribeRules, elasticloadbalancing:DescribeTags, elasticloadbalancing:DescribeTargetGroups, elasticloadbalancing:DescribeTargetGroupAttributes, elasticloadbalancing:DescribeTargetHealth]
+                Resource: '*'
+                Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
+              - Effect: Allow
+                Action: [elasticloadbalancing:CreateLoadBalancer, elasticloadbalancing:DeleteLoadBalancer, elasticloadbalancing:ModifyLoadBalancerAttributes, elasticloadbalancing:CreateListener, elasticloadbalancing:DeleteListener, elasticloadbalancing:ModifyListener, elasticloadbalancing:CreateRule, elasticloadbalancing:DeleteRule, elasticloadbalancing:ModifyRule, elasticloadbalancing:CreateTargetGroup, elasticloadbalancing:ModifyTargetGroup, elasticloadbalancing:ModifyTargetGroupAttributes, elasticloadbalancing:DeleteTargetGroup, elasticloadbalancing:AddTags, elasticloadbalancing:RemoveTags]
+                Resource:
+                  - !Sub 'arn:aws:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:loadbalancer/app/sp-*/*'
+                  - !Sub 'arn:aws:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:listener/app/sp-*/*/*'
+                  - !Sub 'arn:aws:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:listener-rule/app/sp-*/*/*/*'
+                  - !Sub 'arn:aws:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/*/*'
+              - Effect: Allow
+                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE]
+                Resource:
+                  - !Sub 'arn:aws:apigateway:${AWS::Region}::/apis'
+                  - !Sub 'arn:aws:apigateway:${AWS::Region}::/apis/*'
+                  - !Sub 'arn:aws:apigateway:${AWS::Region}::/vpclinks'
+                  - !Sub 'arn:aws:apigateway:${AWS::Region}::/vpclinks/*'
+                  - !Sub 'arn:aws:apigateway:${AWS::Region}::/tags/*'
+              - Effect: Allow
+                Action: [ecr:CreateRepository, ecr:DeleteRepository, ecr:DescribeRepositories, ecr:GetLifecyclePolicy, ecr:GetRepositoryPolicy, ecr:ListTagsForResource, ecr:TagResource, ecr:UntagResource, ecr:PutImageTagMutability]
+                Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/sublimate-proof-*'
+              - Effect: Allow
+                Action: [ecs:RegisterTaskDefinition, ecs:DeregisterTaskDefinition, ecs:DescribeTaskDefinition]
+                Resource: '*'
+                Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
+              - Effect: Allow
+                Action: [ecs:CreateCluster, ecs:DeleteCluster, ecs:DescribeClusters, ecs:CreateService, ecs:DeleteService, ecs:DescribeServices, ecs:UpdateService, ecs:ListTagsForResource, ecs:TagResource, ecs:UntagResource]
+                Resource:
+                  - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:cluster/sublimate-proof-*'
+                  - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/sublimate-proof-*/*'
+                  - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/sublimate-proof-*'
+              - Effect: Allow
+                Action: [logs:DescribeLogGroups, logs:DescribeResourcePolicies, logs:DescribeIndexPolicies]
+                Resource: '*'
+                Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:DeleteLogGroup, logs:PutRetentionPolicy, logs:DeleteRetentionPolicy, logs:GetDataProtectionPolicy, logs:ListTagsForResource, logs:TagResource, logs:UntagResource]
+                Resource:
+                  - !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:sublimate-proof-*'
+                  - !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/sp-*-expiry*'
+              - Effect: Allow
+                Action: [events:PutRule, events:DeleteRule, events:DescribeRule, events:PutTargets, events:RemoveTargets, events:ListTargetsByRule, events:ListTagsForResource, events:TagResource, events:UntagResource]
+                Resource: !Sub 'arn:aws:events:${AWS::Region}:${AWS::AccountId}:rule/sp-*-expiry'
+              - Effect: Allow
+                Action: [lambda:CreateFunction, lambda:GetFunction, lambda:UpdateFunctionCode, lambda:UpdateFunctionConfiguration, lambda:DeleteFunction, lambda:GetFunctionCodeSigningConfig, lambda:GetFunctionRecursionConfig, lambda:GetFunctionScalingConfig, lambda:GetRuntimeManagementConfig, lambda:ListTags, lambda:TagResource, lambda:UntagResource, lambda:GetPolicy, lambda:AddPermission, lambda:RemovePermission]
+                Resource: !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:sp-*-expiry'
+              - Effect: Allow
+                Action: s3:CreateBucket
+                Resource: 'arn:aws:s3:::sublimate-proof-*-bucket-*'
+                Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
+              - Effect: Allow
+                Action: [s3:GetAccelerateConfiguration, s3:GetAnalyticsConfiguration, s3:GetBucketAbac, s3:GetBucketAcl, s3:GetBucketCORS, s3:GetBucketDefaultStorageClass, s3:GetBucketMetadataTableConfiguration, s3:GetBucketLocation, s3:GetBucketLogging, s3:GetBucketNotification, s3:GetBucketObjectLockConfiguration, s3:GetBucketOwnershipControls, s3:GetBucketPolicy, s3:GetBucketPublicAccessBlock, s3:GetBucketTagging, s3:GetBucketVersioning, s3:GetBucketWebsite, s3:GetEncryptionConfiguration, s3:GetIntelligentTieringConfiguration, s3:GetInventoryConfiguration, s3:GetLifecycleConfiguration, s3:GetMetricsConfiguration, s3:GetReplicationConfiguration, s3:ListBucket, s3:ListTagsForResource, s3:TagResource, s3:UntagResource, s3:PutBucketTagging, s3:PutBucketCORS, s3:PutBucketPublicAccessBlock, s3:PutBucketOwnershipControls, s3:PutEncryptionConfiguration, s3:PutLifecycleConfiguration, s3:PutBucketPolicy, s3:DeleteBucketPolicy, s3:DeleteBucket]
+                Resource: 'arn:aws:s3:::sublimate-proof-*-bucket-*'
+                Condition: {StringEquals: {'s3:ResourceAccount': !Ref 'AWS::AccountId'}}
+  Workflow:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Deploy the administrator-approved proof and operate its resources.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [cloudformation:CreateStack, cloudformation:UpdateStack]
+            Resource: !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/sublimate-proof-*/*'
+            Condition:
+              StringEquals:
+                'cloudformation:TemplateUrl': !Sub 'https://${Templates}.s3.${AWS::Region}.amazonaws.com/approved/${TemplateDigest}.yaml'
+                'cloudformation:RoleArn': !GetAtt Execution.Arn
+                'aws:RequestTag/Project': SublimateSigningProof
+          - Effect: Allow
+            Action: [cloudformation:TagResource, cloudformation:UntagResource, cloudformation:DeleteStack, cloudformation:DescribeStacks, cloudformation:DescribeStackResource, cloudformation:DescribeStackEvents, cloudformation:ListStackResources]
+            Resource: !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/sublimate-proof-*/*'
+          - Effect: Allow
+            Action: iam:PassRole
+            Resource: !GetAtt Execution.Arn
+            Condition: {StringEquals: {'iam:PassedToService': cloudformation.amazonaws.com}}
+          - Effect: Allow
+            Action: iam:PassRole
+            Resource:
+              - !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-ExecutionRole-*'
+              - !Sub 'arn:aws:iam::${AWS::AccountId}:role/sublimate-proof-*-BrowserRole-*'
+            Condition: {StringEquals: {'iam:PassedToService': ecs-tasks.amazonaws.com}}
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub '${Templates.Arn}/approved/${TemplateDigest}.yaml'
+          - Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: '*'
+            Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
+          - Effect: Allow
+            Action: [ecr:BatchCheckLayerAvailability, ecr:CompleteLayerUpload, ecr:InitiateLayerUpload, ecr:PutImage, ecr:UploadLayerPart, ecr:BatchGetImage]
+            Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/sublimate-proof-*'
+          - Effect: Allow
+            Action: ecs:RunTask
+            Resource: !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/sublimate-proof-*-ProofTask-*'
+            Condition: {ArnLike: {'ecs:cluster': !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:cluster/sublimate-proof-*'}}
+          - Effect: Allow
+            Action: [ecs:DescribeTasks, ecs:StopTask, ecs:DescribeServices, ecs:UpdateService]
+            Resource:
+              - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task/sublimate-proof-*/*'
+              - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/sublimate-proof-*/*'
+          - Effect: Allow
+            Action: ecs:ListTasks
+            Resource: '*'
+            Condition: {ArnLike: {'ecs:cluster': !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:cluster/sublimate-proof-*'}}
+          - Effect: Allow
+            Action: [events:PutRule, events:DescribeRule, events:ListTargetsByRule]
+            Resource: !Sub 'arn:aws:events:${AWS::Region}:${AWS::AccountId}:rule/sp-*-expiry'
+          - Effect: Allow
+            Action: logs:GetLogEvents
+            Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:sublimate-proof-*:log-stream:proof/proof/*'
+          - Effect: Allow
+            Action: [s3:ListBucket, s3:ListBucketMultipartUploads, s3:GetBucketLocation]
+            Resource: 'arn:aws:s3:::sublimate-proof-*-bucket-*'
+            Condition: {StringEquals: {'s3:ResourceAccount': !Ref 'AWS::AccountId'}}
+          - Effect: Allow
+            Action: [s3:DeleteObject, s3:AbortMultipartUpload]
+            Resource: ['arn:aws:s3:::sublimate-proof-*-bucket-*/runs/*', 'arn:aws:s3:::sublimate-proof-*-bucket-*/evidence/*']
+            Condition: {StringEquals: {'s3:ResourceAccount': !Ref 'AWS::AccountId'}}
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: 'arn:aws:s3:::sublimate-proof-*-bucket-*/evidence/*'
+            Condition: {StringEquals: {'s3:ResourceAccount': !Ref 'AWS::AccountId'}}
+Outputs:
+  DeploymentPolicyArn: {Value: !Ref Workflow}
+  CloudFormationRoleArn: {Value: !GetAtt Execution.Arn}
+  TaskBoundaryArn: {Value: !Ref TaskBoundary}
+  TemplateBucket: {Value: !Ref Templates}
+  TemplateUrl: {Value: !Sub 'https://${Templates}.s3.${AWS::Region}.amazonaws.com/approved/${TemplateDigest}.yaml'}

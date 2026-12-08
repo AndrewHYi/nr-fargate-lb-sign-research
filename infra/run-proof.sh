@@ -17,10 +17,17 @@ principal=$(aws sts get-caller-identity --query Arn --output text)
   echo 'This proof requires a commercial AWS sandbox' >&2; exit 2;
 }
 stack="sublimate-proof-$run"
+# The initial cutoff also covers a failed public smoke test or an interrupted Actions run.
+export PROOF_SHUTDOWN_CRON
+PROOF_SHUTDOWN_CRON=$(python3 -c "from datetime import datetime, timedelta, timezone; print((datetime.now(timezone.utc)+timedelta(hours=2)).strftime('cron(%M %H %d %m ? %Y)'))")
 deploy() {
+  if [[ -n ${PROOF_TEMPLATE_URL:-} ]]; then
+    infra/deploy-approved-stack.sh "$stack" "$run" "$1" "$2"
+    return
+  fi
   aws cloudformation deploy --stack-name "$stack" --template-file infra/proof.yaml \
     --capabilities CAPABILITY_IAM --parameter-overrides "RunId=$run" "ImagesReady=$1" \
-    "PublicDemo=$2" "TaskPermissionsBoundary=${TASK_PERMISSIONS_BOUNDARY_ARN:-}" \
+    "PublicDemo=$2" "ShutdownCron=$PROOF_SHUTDOWN_CRON" "TaskPermissionsBoundary=${TASK_PERMISSIONS_BOUNDARY_ARN:-}" \
     --tags "Project=SublimateSigningProof" "ProofRun=$run"
 }
 outputs() {
