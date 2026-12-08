@@ -9,6 +9,16 @@ test('ALB hostnames match the normalized origin reported by the browser', () => 
   assert.throws(() => proofOrigin('http://elsewhere.example'));
 });
 
+test('public evidence uses the HTTPS API Gateway endpoint in the proof region', () => {
+  const origin = 'https://abcd123456.execute-api.us-east-2.amazonaws.com';
+  assert.equal(proofOrigin(origin, 'us-east-2'), origin);
+  for (const invalid of [origin.replace('https:', 'http:'), origin + '.example.org', origin + '/other',
+    origin.replace('abcd123456.', 'name@abcd123456.'), origin + ':8443']) {
+    assert.throws(() => proofOrigin(invalid, 'us-east-2'));
+  }
+  assert.throws(() => proofOrigin(origin, 'us-east-1'));
+});
+
 const run = '12-1';
 const key = `runs/${run}/cross/12345678-abcd-40ab-abcd-123456789abc/fixture.bin`;
 test('fixture digest matches the two independent browser fixtures', async () => {

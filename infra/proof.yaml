@@ -9,11 +9,16 @@ Parameters:
     Type: String
     AllowedValues: ['yes', 'no']
     Default: 'no'
+  PublicDemo:
+    Type: String
+    AllowedValues: ['yes', 'no']
+    Default: 'no'
   TaskPermissionsBoundary:
     Type: String
     Default: ''
     AllowedPattern: '^$|arn:aws:iam::[0-9]{12}:policy/[A-Za-z0-9_+=,.@/-]+$'
 Conditions:
+  EnablePublicDemo: !Equals [!Ref PublicDemo, 'yes']
   UseTaskBoundary: !Not [!Equals [!Ref TaskPermissionsBoundary, '']]
   RunWorkloads: !Equals [!Ref ImagesReady, 'yes']
 Resources:
@@ -85,6 +90,86 @@ Resources:
       DefaultActions:
         - Type: fixed-response
           FixedResponseConfig: {StatusCode: '404'}
+  PublicMenu:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: EnablePublicDemo
+    Properties:
+      ListenerArn: !Ref Listener
+      Priority: 5
+      Conditions: [{Field: path-pattern, Values: ['/']}]
+      Actions:
+        - Type: fixed-response
+          FixedResponseConfig:
+            StatusCode: '200'
+            ContentType: text/html
+            MessageBody: |
+              <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+              <title>Live Fargate upload demos</title><main><h1>Live Fargate upload demos</h1>
+              <p>Open each app and click <strong>Upload fixture</strong>. Both upload the same file to Amazon S3.</p>
+              <ol><li><a href="/a/evaporate/?scenario=cross">Before · EvaporateJS</a></li>
+              <li><a href="/a/sublimate/?scenario=success">After · Sublimate</a></li></ol></main></html>
+  PublicApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: EnablePublicDemo
+    Properties:
+      Name: !Sub 'sublimate-proof-${RunId}'
+      ProtocolType: HTTP
+  PublicLinkSecurity:
+    Type: AWS::EC2::SecurityGroup
+    Condition: EnablePublicDemo
+    Properties:
+      VpcId: !Ref Vpc
+      GroupDescription: HTTPS gateway private integration to the proof ALB
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, DestinationSecurityGroupId: !Ref LoadBalancerSecurity}
+  PublicLinkIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: EnablePublicDemo
+    Properties:
+      GroupId: !Ref LoadBalancerSecurity
+      SourceSecurityGroupId: !Ref PublicLinkSecurity
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+  PublicLink:
+    Type: AWS::ApiGatewayV2::VpcLink
+    Condition: EnablePublicDemo
+    Properties:
+      Name: !Sub 'sublimate-proof-${RunId}'
+      SubnetIds: [!Ref SubnetA, !Ref SubnetB]
+      SecurityGroupIds: [!Ref PublicLinkSecurity]
+  PublicIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: EnablePublicDemo
+    Properties:
+      ApiId: !Ref PublicApi
+      IntegrationType: HTTP_PROXY
+      IntegrationMethod: ANY
+      IntegrationUri: !Ref Listener
+      ConnectionType: VPC_LINK
+      ConnectionId: !Ref PublicLink
+      PayloadFormatVersion: '1.0'
+      RequestParameters:
+        'overwrite:path': '$request.path'
+        'overwrite:header.Host': '$context.domainName'
+  PublicRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: EnablePublicDemo
+    Properties:
+      ApiId: !Ref PublicApi
+      RouteKey: '$default'
+      Target: !Sub 'integrations/${PublicIntegration}'
+  PublicStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: EnablePublicDemo
+    DependsOn: PublicRoute
+    Properties:
+      ApiId: !Ref PublicApi
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 25
+        ThrottlingRateLimit: 10
   Bucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -98,7 +183,9 @@ Resources:
         ServerSideEncryptionConfiguration: [{ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}}]
       CorsConfiguration:
         CorsRules:
-          - AllowedOrigins: [!Sub 'http://${Alb.DNSName}']
+          - AllowedOrigins:
+              - !Sub 'http://${Alb.DNSName}'
+              - !If [EnablePublicDemo, !GetAtt PublicApi.ApiEndpoint, !Ref 'AWS::NoValue']
             AllowedMethods: [GET, HEAD, POST, PUT, DELETE]
             AllowedHeaders: ['*']
             ExposedHeaders: [ETag, x-amz-request-id]
@@ -403,13 +490,14 @@ Resources:
           Image: !Sub '${Images.RepositoryUri}:proof'
           Essential: true
           Environment:
-            - {Name: BASE_URL, Value: !Sub 'http://${Alb.DNSName}'}
+            - {Name: BASE_URL, Value: !If [EnablePublicDemo, !GetAtt PublicApi.ApiEndpoint, !Sub 'http://${Alb.DNSName}']}
             - {Name: S3_BUCKET, Value: !Ref Bucket}
             - {Name: RUN_ID, Value: !Ref RunId}
           LogConfiguration:
             LogDriver: awslogs
             Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: proof}
 Outputs:
+  PublicOrigin: {Condition: EnablePublicDemo, Value: !GetAtt PublicApi.ApiEndpoint}
   Repository: {Value: !GetAtt Images.RepositoryUri}
   BucketName: {Value: !Ref Bucket}
   ClusterName: {Value: !Ref Cluster}

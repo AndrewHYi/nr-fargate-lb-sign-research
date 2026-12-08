@@ -1,6 +1,6 @@
 # Multipart signing on Fargate
 
-**[Run the two interactive demos](./proof/compatible/README.md#2-run-the-interactive-demos)** · [Watch the recordings](https://andrewhyi.github.io/nr-fargate-lb-sign-research/)
+**[Live Fargate demos · session status and links](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** · [Run locally with MinIO](./proof/compatible/README.md#2-run-the-interactive-demos) · [Watch the recordings](https://andrewhyi.github.io/nr-fargate-lb-sign-research/)
 
 Two signing tasks have the same permissions and different temporary credentials. In both demos task A signs parts 1–5 of the same 36 MiB file. The load balancer routes the signing request for part 6 to task B.
 

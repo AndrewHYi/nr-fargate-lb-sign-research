@@ -8,7 +8,7 @@ import { check, proofOrigin, ProofCheck, s3Location, scenarios, validateSummary 
 import { runCase } from './browser-case.mjs';
 
 const {RUN_ID: run, S3_BUCKET: bucket, AWS_REGION: region} = process.env;
-const origin = proofOrigin(process.env.BASE_URL);
+const origin = proofOrigin(process.env.BASE_URL, region);
 const client = new S3Client({});
 const sha = /^[0-9a-f]{40}$/;
 const revisions = Object.fromEntries(['parent', 'evaporate', 'sublimate', 'library'].map(name =>
@@ -20,7 +20,9 @@ async function main() {
   const dir = await mkdtemp(join(tmpdir(), 'proof-'));
   let browser;
   try {
-    browser = await chromium.launch({args: [`--unsafely-treat-insecure-origin-as-secure=${origin}`, '--disable-dev-shm-usage']});
+    const args = ['--disable-dev-shm-usage'];
+    if (origin.startsWith('http:')) args.push(`--unsafely-treat-insecure-origin-as-secure=${origin}`);
+    browser = await chromium.launch({args});
     const outputs = [];
     for (const [scenario, demo] of Object.entries(scenarios)) {
       console.log(`Running ${scenario}`);

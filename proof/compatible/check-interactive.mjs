@@ -4,6 +4,7 @@ import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {chromium, firefox} from 'playwright';
+import {checkUploads} from '../check-uploads.mjs';
 
 const binary = process.argv[2];
 assert.ok(binary, 'Pass the verified MinIO binary');
@@ -13,34 +14,6 @@ const supervisor = spawn(process.execPath, [fileURLToPath(new URL('run.mjs', imp
 const stopped = once(supervisor, 'exit');
 const output = createInterface({input: supervisor.stdout});
 
-async function checkUploads(engine, before) {
-  const browser = await engine.launch();
-  try {
-    const page = await browser.newPage();
-    await page.goto(before);
-    for (const [scenario, status, expected] of [['cross', 'failed', 403], ['success', 'complete', 200]]) {
-      if (scenario === 'success') await page.getByRole('link', {name: 'After · Sublimate'}).click();
-      await page.getByText('Local MinIO', {exact: true}).waitFor();
-      const [part] = await Promise.all([
-        page.waitForResponse(res => res.request().method() === 'PUT' && new URL(res.url()).searchParams.get('partNumber') === '6'),
-        page.getByRole('button', {name: 'Upload fixture'}).click(),
-      ]);
-      assert.equal(part.status(), expected);
-      assert.ok(await part.headerValue('x-amz-request-id'), 'Storage supplied the sixth PUT response');
-      if (scenario === 'cross') assert.match(await part.text(), /<Code>SignatureDoesNotMatch<\/Code>/);
-      await page.getByTestId('status').getByText(status, {exact: true}).waitFor();
-      if (scenario === 'cross') {
-        assert.match(await page.getByTestId('credentials').innerText(), /Browser credentials: task A · Part 6 signer: task B/);
-      } else {
-        assert.match(await page.getByRole('row', {name: 'Task B 6 6'}).innerText(), /Task B\s+6\s+6/);
-        assert.equal(await page.getByTestId('outcome').innerText(), 'resolved');
-      }
-      console.log(engine.name() + ' ' + scenario + ': part 6 returned ' + expected + ', upload ' + status);
-    }
-  } finally {
-    await browser.close();
-  }
-}
 
 try {
   let before;
