@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Run privately, open a public demo, or clean up
+        description: Run a proof, open or refresh a public session, or clean up
         type: choice
-        options: [proof, public-demo, cleanup]
+        options: [proof, public-demo, refresh-apps, cleanup]
         default: proof
       viewing_hours:
         description: Public viewing hours after verification
@@ -15,7 +15,7 @@ on:
         default: '1'
         options: ['1', '72']
       cleanup_run:
-        description: Previous RUN_ID-ATTEMPT (required for cleanup)
+        description: Original RUN_ID-ATTEMPT (required for refresh-apps or cleanup)
         type: string
 permissions: {}
 concurrency:
@@ -56,9 +56,9 @@ jobs:
             [[ $HOURS == 1 || $HOURS == 72 ]] || { echo 'Select 1 or 72 viewing hours' >&2; exit 2; }
             startup_deadline=$(date -u --date='+2 hours' '+%Y-%m-%dT%H:%M:%SZ')
             infra/publish-session.sh reserve "$run" "$startup_deadline"
-          elif [[ $OPERATION == cleanup ]]; then
+          elif [[ $OPERATION == cleanup || $OPERATION == refresh-apps ]]; then
             run=$CLEANUP_RUN
-            [[ $run =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]] || { echo 'Invalid cleanup run ID' >&2; exit 2; }
+            [[ $run =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]] || { echo 'Invalid target run ID' >&2; exit 2; }
           else
             [[ $OPERATION == proof ]] || { echo 'Unknown operation' >&2; exit 2; }
           fi
@@ -116,11 +116,42 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+  refresh_apps:
+    needs: select
+    if: needs.select.outputs.operation == 'refresh-apps'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      origin: ${{ steps.refresh.outputs.origin }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_PROOF_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - id: refresh
+        name: Roll the new app images onto the open session
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROOF_RUN: ${{ needs.select.outputs.run }}
+          PROOF_TEMPLATE_URL: ${{ vars.AWS_PROOF_TEMPLATE_URL }}
+          PROOF_CFN_ROLE_ARN: ${{ vars.AWS_PROOF_CFN_ROLE_ARN }}
+        run: infra/refresh-apps.sh "$PROOF_RUN"
   public_check:
     permissions:
       contents: read
-    if: inputs.operation == 'public-demo'
-    needs: proof
+    if: >-
+      !cancelled() && ((inputs.operation == 'public-demo' && needs.proof.result == 'success') ||
+      (inputs.operation == 'refresh-apps' && needs.refresh_apps.result == 'success'))
+    needs: [proof, refresh_apps]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -134,12 +165,15 @@ jobs:
       - name: Verify both uploads from the public internet
         working-directory: proof
         env:
-          ORIGIN: ${{ needs.proof.outputs.origin }}
+          ORIGIN: ${{ needs.proof.outputs.origin || needs.refresh_apps.outputs.origin }}
         run: |
           npm ci --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium
           node check-public.mjs "$ORIGIN"
   publish:
+    if: >-
+      !cancelled() && needs.select.outputs.operation == 'public-demo' &&
+      needs.proof.result == 'success' && needs.public_check.result == 'success'
     needs: [select, proof, public_check]
     permissions:
       contents: write

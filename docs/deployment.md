@@ -18,6 +18,8 @@ The live index reserves one public session before provisioning. A second launch 
 
 The public mode adds an HTTP API, a VPC link, and an ingress rule scoped to that link. API Gateway forwards the viewer host and the original path, preserving the apps' same-origin cookie and POST checks. The bucket accepts the generated public HTTPS origin for CORS. The API's default throttle is 10 requests/second with a burst of 25. Fixture bytes travel directly to S3. The fixed-duration session and throttling reduce expected costs. AWS billing can still exceed a budget. [Private ALB integrations](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-private.html)
 
+To publish updated demo apps during an open session, merge the new demo pins into the parent’s default branch. Dispatch `gh workflow run proof.yml --ref main -f operation=refresh-apps -f cleanup_run=ORIGINAL_RUN_ID-ATTEMPT`. The workflow updates the two app images on the existing Fargate services, preserves the public address and cutoff, then clicks through both uploads. The target run ID appears in the session index’s verification link.
+
 ## Trace a demo request
 
 Open either live app and select a part under **Fixture bytes**. Each tile maps the first 256 bytes of that part to grayscale. The hex row shows the first 16 bytes and their offset in the same file sent to S3.

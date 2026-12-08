@@ -1,12 +1,24 @@
 # Multipart signing on Fargate
 
-**[Open the live Fargate demos](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** and click **Upload fixture** in each. Both browsers upload the same 36 MiB file directly to Amazon S3 in Ohio. An internal Application Load Balancer sends the signing requests for parts 1–5 to task A and part 6 to task B. The tasks share an IAM role and receive distinct temporary credentials.
+**[Run the live demos](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** · [EvaporateJS demo source](https://github.com/AndrewHYi/evaporate-fargate-demo) · [Sublimate demo source](https://github.com/AndrewHYi/sublimate-fargate-demo) · [Sublimate browser library](https://github.com/AndrewHYi/sublimate)
 
-Select a **Fixture bytes** tile to see the actual bytes from that part. During the upload, follow the signing task and S3 status in **Developer trace**. [Trace a request in CloudWatch](./docs/deployment.md#trace-a-demo-request)
+## Try the signer handoff
+
+The live session page lists both public AWS apps and their closing time. Open **Before · EvaporateJS**, select **Part 6**, and click **Upload fixture**. Then use **After · Sublimate** in the top navigation to repeat the upload. Both send the same 36 MiB file to Amazon S3 in Ohio. An internal load balancer routes signing requests for parts 1–5 to Fargate task A and part 6 to task B. The tasks share an IAM role and receive distinct temporary credentials.
+
+Each **Fixture bytes** tile previews the first 256 bytes of a part. Select it to see the file offset and hex sample. **Developer trace** shows the signer’s response followed by S3’s response. Expand **Request ID** on a signing response to match it to a Fargate log, or filter the browser console for `[upload trace]`. [CloudWatch walkthrough](./docs/deployment.md#trace-a-demo-request)
+
+## Recordings and S3 results
 
 | Demo | What happens when the load balancer switches to B | Commercial AWS recording and evidence |
 | --- | --- | --- |
 | [Stock EvaporateJS 2.1.4](https://github.com/AndrewHYi/evaporate-fargate-demo) | B signs successfully. The browser combines B’s signature with A’s credential. S3 rejects part 6 with HTTP 403 `SignatureDoesNotMatch`. The page shows **5 of 6 parts**. | [Recording](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/main/recordings/47966240822-1/cross.webm) · [S3 responses](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/main/recordings/47966240822-1/cross.json) |
 | [Sublimate](https://github.com/AndrewHYi/sublimate-fargate-demo) | The backend on each task returns a complete presigned part URL and its signed checksum header. S3 accepts B’s part with HTTP 200, the upload completes, and the downloaded file matches the original SHA-256. | [Recording](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/recordings/47966240822-1/success.webm) · [S3 responses and hash](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/recordings/47966240822-1/success.json) |
 
-Stock Evaporate also completed all six parts when A signed throughout. The fixed demo changes the browser dependency and the server signing response together. The handoff is deliberate so every visitor can repeat it. [All-A control](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/main/recordings/47966240822-1/control.json) · [AWS proof run](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/47966240822) · [Upstream report](https://github.com/TTLabs/EvaporateJS/issues/468) · [Browser library](https://github.com/AndrewHYi/sublimate) · [Local MinIO replay](./proof/compatible/README.md)
+Stock Evaporate also completed all six parts when A signed throughout. The fixed demo changes the browser dependency and the server signing response together. The handoff is deliberate so every visitor can repeat it. [All-A control](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/main/recordings/47966240822-1/control.json) · [AWS proof run](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/47966240822) · [Upstream report](https://github.com/TTLabs/EvaporateJS/issues/468) · [Local MinIO replay](./proof/compatible/README.md)
+
+## Session cleanup and cost
+
+S3 has one-day rules for expiring objects and aborting incomplete multipart uploads. Fargate task logs have one-day retention. At the published deadline AWS closes the demo, then the scheduled cleanup empties the bucket and verifies deletion of the session stack and its resources. The sandbox has a $20 monthly budget with email alerts and a shutdown trigger above $15 of reported spend. AWS billing delays can allow charges to exceed $20. [Budget and shutdown](./docs/deployment.md#shut-down-a-public-session-on-a-budget-alert) · [Run or verify cleanup](./docs/deployment.md#clean-up-an-interrupted-run)
+
+When the project ends, the account operator can remove the reusable deployment roles and approved-template bucket. [Project retirement guide](./docs/retirement.md)
