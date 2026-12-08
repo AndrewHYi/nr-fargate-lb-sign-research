@@ -1,6 +1,6 @@
 # Reproduce the signing handoff on your machine
 
-Test uploaders with the same generated 36 MiB file. In both mixed-task cases, A signs parts 1–5 and B signs part 6. The question is what storage does with the sixth PUT. Chromium, the two signing tasks and MinIO all run locally. AWS credentials and an AWS deployment are unnecessary.
+Test uploaders with the same generated 36 MiB file. In the two baseline handoff cases, A signs parts 1–5 and B signs part 6. Other implementations can request parts in different batches. The question is what storage does with the sixth PUT. Chromium, the two signing tasks and MinIO all run locally. AWS credentials and an AWS deployment are unnecessary.
 
 ## 1. Clone the experiment
 
@@ -32,14 +32,14 @@ Keep the terminal running. Open the links it prints in Chrome, Firefox or a Chro
 
 These URLs connect to the machine running the launcher. The browser connects directly to loopback and needs no flags. To use another port, run `DEMO_PORT=4174 ./proof/compatible/run.sh --interactive` and use the printed URLs. Press Ctrl+C to shut down the signers and remove temporary storage. For long sessions, the launcher resets its temporary storage and credentials every 11 hours.
 
-## 3. Record all four uploads
+## 3. Record the full comparison
 
 ```sh
 results=$(mktemp -d)/recordings
 HEADED=1 ./proof/compatible/run.sh "$results"
 ```
 
-The runner clicks **Upload fixture** in each scenario and **Cancel** in the last one. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory and produces four WebM videos and four JSON receipts.
+The runner clicks **Upload fixture** in each scenario and **Cancel** in each cancellation case. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory. It writes one WebM and one JSON receipt for every case. With Serial Fetch registered, the directory contains six of each.
 
 Watch for **“cross verified: failed”** in the terminal. This is the expected outcome for stock Evaporate after MinIO rejects the sixth PUT. The full run succeeds when all four baseline scenarios and both scenarios for each registered candidate match their expected results.
 
