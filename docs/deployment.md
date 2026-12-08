@@ -97,3 +97,26 @@ AWS_REGION=us-east-2 infra/cleanup.sh 123456789-1
 ```
 
 The script verifies the stack tags and run parameter, stops the runner and services, aborts open uploads in its run prefix, deletes fixture and evidence keys and waits for stack deletion. The ECR repository deletes its own images with the stack. Repeating the command after deletion succeeds. A missing stack in a different region will also report absent, so check the original workflow's region. If cleanup reports a CloudFormation operation in progress, wait for that operation and rerun the same command.
+
+## Shut down a public session on a budget alert
+
+An account operator can bind the public session’s existing shutdown function to a dedicated SNS topic. AWS Budgets publishes there when the sandbox’s existing USD 20 monthly cost budget reports more than USD 15 in actual spend. The operator uses separate account credentials. The demo and its GitHub deployment role have no guard administration permissions.
+
+```sh
+export AWS_PROFILE=sandbox AWS_REGION=us-east-2
+export BUDGET_NAME=your-existing-monthly-budget
+infra/budget-guard.sh prepare
+infra/budget-guard.sh arm ORIGINAL_RUN_ID-ATTEMPT
+```
+
+Run `prepare` before `arm` so the topic exists and the budget has its own notification before any service can invoke the shutdown function. The command preserves the existing email alerts. Run `arm` once the public proof stack has created its expiry Lambda. It checks reported spend and alert state before and after binding. If either check fails, close the session using the cleanup operation above. The verification reads back the SNS endpoint and function policy without invoking the function.
+
+AWS can take a day or more to report charges. Actual alerts fire once per budget period. Charges can exceed USD 20 before the notification arrives. The alarm covers whatever the selected monthly budget measures, including other sandbox workloads for an account-wide budget. The independent time-based cutoff and hourly stack cleanup still apply. The guard adds standard SNS requests and a Lambda invocation when a notification is delivered. [AWS Budgets timing and alert behavior](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-best-practices.html)
+
+After the proof stack retires, release its binding and preserve the budget notification for the next session:
+
+```sh
+infra/budget-guard.sh disarm ORIGINAL_RUN_ID-ATTEMPT
+```
+
+Deleting the proof function removes its invocation policy. The separate `SublimateProofBudgetGuard` stack retains the old SNS subscription until an operator disarms it. To retire the guard permanently, remove its USD 15 SNS notification from the budget, then delete the guard stack. The existing email alerts remain on their original thresholds.
