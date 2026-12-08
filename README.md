@@ -1,5 +1,4 @@
+<!-- public-fargate:47962688231-1 phase=starting expires=2026-12-08T03:27:23Z -->
 # Live Fargate upload demos
 
-**The public demos are offline.** When a session is active, this page shows the two AWS links and the closing time. Each demo lets you click **Upload fixture** and see how Amazon S3 handles the sixth part signed by task B.
-
-[View public demo workflow runs](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/workflows/proof.yml)
+The [verification run](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/47962688231/attempts/1) is preparing the demos. Verified links will appear here.
