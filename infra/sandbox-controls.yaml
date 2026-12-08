@@ -125,7 +125,7 @@ Resources:
                   - !Sub 'arn:aws:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:listener-rule/app/sp-*/*/*/*'
                   - !Sub 'arn:aws:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/*/*'
               - Effect: Allow
-                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE]
+                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE, apigateway:TagResource, apigateway:UntagResource]
                 Resource:
                   - !Sub 'arn:aws:apigateway:${AWS::Region}::/apis'
                   - !Sub 'arn:aws:apigateway:${AWS::Region}::/apis/*'
@@ -145,6 +145,11 @@ Resources:
                   - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:cluster/sublimate-proof-*'
                   - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/sublimate-proof-*/*'
                   - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/sublimate-proof-*'
+              - Effect: Allow
+                Action: [ecs:ListServiceDeployments, ecs:DescribeServiceDeployments, ecs:StopServiceDeployment]
+                Resource:
+                  - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/sublimate-proof-*/*'
+                  - !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service-deployment/sublimate-proof-*/*/*'
               - Effect: Allow
                 Action: [logs:DescribeLogGroups, logs:DescribeResourcePolicies, logs:DescribeIndexPolicies]
                 Resource: '*'
