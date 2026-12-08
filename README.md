@@ -22,6 +22,7 @@ Each byte-inspector tile previews the first 256 bytes of a part. Select it to se
 | After · Serial Fetch | A separately written uploader can use the same signing API and pass the same tests. | Requests one URL, uploads that part with native `fetch()`, and waits for S3 before requesting the next. Each part gets one attempt. |
 | After · Ferrumist | A Rust/WebAssembly dependency can drive the upload using the same signing API. | Rust requests URLs in pairs and sends each part with browser fetch. In the trace, task A signs parts 1–4 and B signs parts 5–6. |
 | After · EvaporateJS Patched | Runs the EvaporateJS 2.1.4 upload engine with server-issued part URLs. | Evaporate slices the file, schedules up to two parts at once in this demo, and sends each slice with its native XHR and the checksum from the signing task. |
+| After · Rehydrate | Resume one multipart upload in a new tab after saving 30 MiB. | The first tab checkpoints five ETags. The new tab uses task B’s URL to upload the last 6 MiB. |
 
 Open an uploader from the live session index or an app’s top navigation. Each new uploader must ship a working **After** demo, pass the shared upload, cancellation, denied-PUT and security checks, and provide public Fargate verification. The passing case checks the downloaded file’s SHA-256. The cancellation case checks that storage has no completed object or open multipart upload for that key. [Add a module and demo](./docs/add-an-implementation.md) · [Required module QA](./docs/add-an-implementation.md#required-module-qa)
 

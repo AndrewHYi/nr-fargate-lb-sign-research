@@ -104,6 +104,52 @@ async function checkCancellation(page, origin, region, implementation) {
   }
 }
 
+// Give the second tab only the browser context's cookies. Keep the first page closed.
+async function checkRehydrate(browser, url, region) {
+  const context = await browser.newContext();
+  const puts = [];
+  const actions = [];
+  context.on('request', request => {
+    const target = new URL(request.url());
+    if (request.method() === 'PUT') puts.push(target);
+    if (request.method() === 'POST') actions.push(target.pathname.split('/').pop());
+  });
+  try {
+    const first = await context.newPage();
+    await first.goto(url);
+    await first.getByTestId('handoff').click();
+    await first.getByTestId('status').getByText('paused', {exact: true}).waitFor();
+    assert.equal(await first.getByTestId('saved-parts').innerText(), '5 of 6 parts saved · 30 MiB');
+    assert.deepEqual(puts.map(p => Number(p.searchParams.get('partNumber'))), [1, 2, 3, 4, 5]);
+    assert.deepEqual(await first.evaluate(() => window.proof.accepted.map(p => p.task)), Array(5).fill('A'));
+    const key = await first.getByTestId('key').innerText();
+    await first.close();
+
+    const second = await context.newPage();
+    await second.goto(url);
+    await second.getByTestId('status').getByText('resumable', {exact: true}).waitFor();
+    assert.equal(await second.getByTestId('saved-parts').innerText(), '5 of 6 parts saved · 30 MiB');
+    assert.ok(await second.getByTestId('key').innerText() === key, 'Restored a different key');
+    const [last] = await Promise.all([
+      second.waitForResponse(r => isPart(r, 6)),
+      second.getByRole('button', {name: 'Resume last 6 MiB'}).click(),
+    ]);
+    await checkStorage(last, 200, region);
+    await second.getByTestId('status').getByText('complete', {exact: true}).waitFor();
+    assert.deepEqual(await second.evaluate(() => window.proof.accepted.map(p => [p.partNumber, p.task])), [[6, 'B']]);
+    assert.deepEqual(puts.map(p => Number(p.searchParams.get('partNumber'))), [1, 2, 3, 4, 5, 6]);
+    const uploadId = puts[0].searchParams.get('uploadId');
+    assert.ok(uploadId && puts.every(p => p.searchParams.get('uploadId') === uploadId &&
+      p.origin === puts[0].origin && p.pathname === puts[0].pathname && p.pathname.endsWith('/' + key)),
+      'All six PUTs must target the same multipart upload');
+    for (const action of ['config', 'start', 'complete']) assert.equal(actions.filter(a => a === action).length, 1);
+    assert.equal(actions.filter(a => a === 'checkpoint').length, 6);
+    assert.ok(!actions.includes('abort'));
+    await verifySignedImage(second, key, target =>
+      target.origin === puts[0].origin && target.pathname === puts[0].pathname ? key : undefined);
+  } finally { await context.close(); }
+}
+
 export async function checkUploads(engine, before, {catalog, region}) {
   const origin = new URL(before).origin;
   await checkHostedCatalog(origin, catalog);
@@ -140,6 +186,10 @@ export async function checkUploads(engine, before, {catalog, region}) {
       await page.waitForURL(origin + demoPath({scenario: 'success', implementation}));
       assert.equal(await link.getAttribute('aria-current'), 'page');
       await checkSixthPart(page, 'success', region, implementation);
+      if (implementation.id === 'rehydrate') {
+        await checkRehydrate(browser, page.url(), region);
+        console.log(engine.name() + ' rehydrate: closed at 30 MiB, resumed part 6 on task B, verified SHA-256');
+      }
       await checkCancellation(page, origin, region, implementation);
       console.log(engine.name() + ' ' + implementation.id + ': upload completed and cancellation settled');
       await page.getByLabel('Scenario', {exact: true}).selectOption('success');
