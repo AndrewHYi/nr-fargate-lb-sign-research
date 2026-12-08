@@ -1,6 +1,6 @@
 # Multipart signing on Fargate
 
-**[Run the live demos](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** · [Before · EvaporateJS source](https://github.com/AndrewHYi/evaporate-fargate-demo) · [After · Sublimate source](https://github.com/AndrewHYi/sublimate-fargate-demo) · [After · Serial Fetch source](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/implementations/serial-fetch) · [After · Ferrumist source](https://github.com/AndrewHYi/ferrumist) · [Sublimate browser library](https://github.com/AndrewHYi/sublimate) · [Add an implementation](./docs/add-an-implementation.md)
+**[Run the live demos](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** · [Before · EvaporateJS source](https://github.com/AndrewHYi/evaporate-fargate-demo) · [After · Sublimate source](https://github.com/AndrewHYi/sublimate-fargate-demo) · [After · Serial Fetch source](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/implementations/serial-fetch) · [After · Ferrumist source](https://github.com/AndrewHYi/ferrumist) · [After · EvaporateJS Patched source](https://github.com/AndrewHYi/EvaporateJS/tree/fargate-presigned) · [Sublimate browser library](https://github.com/AndrewHYi/sublimate) · [Add an implementation](./docs/add-an-implementation.md)
 
 ## Try the signer handoff
 
@@ -12,7 +12,7 @@ Each byte-inspector tile previews the first 256 bytes of a part. Select it to se
 
 ## Test another uploader
 
-**EvaporateJS, Sublimate, Serial Fetch, and Ferrumist all use the identical test image.** The browser proof hashes the visible source preview for every scenario, including failed and cancelled uploads. On every successful upload it also checks that the shared S3 link returns those exact bytes. [Four public preview hashes and anonymous S3 readback](./docs/evidence/48136619723-1/public-image-check.json)
+**Every demo uploads the same test image, including stock EvaporateJS and the patched fork.** The browser proof hashes the visible source preview for every scenario, including failed and cancelled uploads. On every successful upload it also checks that the shared S3 link returns those exact bytes. [Four public preview hashes and anonymous S3 readback](./docs/evidence/48136619723-1/public-image-check.json)
 
 **Before** identifies stock EvaporateJS, which combines task A’s credentials with task B’s signature when the signer changes. **After** identifies every uploader using the fixed signing API. Each task returns a complete presigned S3 URL with its own credentials and signature. When task B signs part 6, the browser uses B’s URL and S3 accepts the part.
 
@@ -21,10 +21,13 @@ Each byte-inspector tile previews the first 256 bytes of a part. Select it to se
 | After · Sublimate | S3 accepts part 6 after the same signer handoff that fails with EvaporateJS. | Requests up to five URLs at once, uploads up to five parts in parallel with XHR, and retries transient failures. |
 | After · Serial Fetch | A separately written uploader can use the same signing API and pass the same tests. | Requests one URL, uploads that part with native `fetch()`, and waits for S3 before requesting the next. Each part gets one attempt. |
 | After · Ferrumist | A Rust/WebAssembly dependency can drive the upload using the same signing API. | Rust requests URLs in pairs and sends each part with browser fetch. In the trace, task A signs parts 1–4 and B signs parts 5–6. |
+| After · EvaporateJS Patched | Runs the EvaporateJS 2.1.4 upload engine with server-issued part URLs. | Evaporate slices the file, schedules up to two parts at once in this demo, and sends each slice with its native XHR and the checksum from the signing task. |
 
 Open an uploader from the live session index or an app’s top navigation. Each new uploader must ship a working **After** demo, pass the shared upload, cancellation, denied-PUT and security checks, and provide public Fargate verification. The passing case checks the downloaded file’s SHA-256. The cancellation case checks that storage has no completed object or open multipart upload for that key. [Add a module and demo](./docs/add-an-implementation.md) · [Required module QA](./docs/add-an-implementation.md#required-module-qa)
 
 Ferrumist is an independent npm dependency installed from its public Git repository at a full commit SHA. Its own CI compiles the Wasm, compares the distributed bytes, and tests the package in Chromium and Firefox. The demo repository pins the dependency. The parent repository deploys the demos to Fargate and runs the S3 comparison. [Ferrumist source and install guide](https://github.com/AndrewHYi/ferrumist) · [Ferrumist package CI](https://github.com/AndrewHYi/ferrumist/actions/workflows/ci.yml) · [Demo dependency pin](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/package.json) · [Fargate deployment and proof](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/workflows/proof.yml)
+
+For a direct comparison, run **Before · EvaporateJS**, then **After · EvaporateJS Patched**. Stock Evaporate asks for a signature and builds its own Authorization header. The fork’s opt-in `multipartEndpoint` sends each part to the exact URL issued by its signer. The backend starts, completes and aborts the multipart upload. Callers still use `Evaporate.create()`, `add()` and `cancel()`. The opt-in mode supports uploads within one browser session. Pause, resume and cross-reload recovery are available only with the upstream signer mode. [Fork and endpoint contract](https://github.com/AndrewHYi/EvaporateJS/tree/fargate-presigned) · [Changes from upstream 2.1.4](https://github.com/AndrewHYi/EvaporateJS/compare/f9e103891f280e637dbc6e3d51dc5db7dcb8209b...19b4d6cc6465c78ac4d0101b38cf7adcd0460bac)
 
 ## Recordings and S3 results
 
