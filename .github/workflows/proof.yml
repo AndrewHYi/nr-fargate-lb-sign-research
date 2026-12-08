@@ -53,14 +53,14 @@ jobs:
             [[ -n $run ]] || exit 0
             OPERATION=cleanup
           elif [[ $OPERATION == public-demo ]]; then
-            [[ $HOURS == 1 || $HOURS == 72 ]]
+            [[ $HOURS == 1 || $HOURS == 72 ]] || { echo 'Select 1 or 72 viewing hours' >&2; exit 2; }
             startup_deadline=$(date -u --date='+2 hours' '+%Y-%m-%dT%H:%M:%SZ')
             infra/publish-session.sh reserve "$run" "$startup_deadline"
           elif [[ $OPERATION == cleanup ]]; then
             run=$CLEANUP_RUN
-            [[ $run =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]]
+            [[ $run =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]] || { echo 'Invalid cleanup run ID' >&2; exit 2; }
           else
-            [[ $OPERATION == proof ]]
+            [[ $OPERATION == proof ]] || { echo 'Unknown operation' >&2; exit 2; }
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "operation=$OPERATION" >> "$GITHUB_OUTPUT"
@@ -165,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           infra/publish-session.sh require-starting "$PROOF_RUN"
-          [[ $HOURS == 1 || $HOURS == 72 ]]
+          [[ $HOURS == 1 || $HOURS == 72 ]] || { echo 'Select 1 or 72 viewing hours' >&2; exit 2; }
           deadline=$(date -u --date="+$HOURS hours" '+%Y-%m-%dT%H:%M:%SZ')
           infra/arm-expiry.sh "$PROOF_RUN" "$deadline"
           infra/publish-session.sh open "$PROOF_RUN" "$ORIGIN" "$deadline"
