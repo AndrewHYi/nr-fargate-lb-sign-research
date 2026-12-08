@@ -73,7 +73,7 @@ case $mode in
     candidates=$(node "$(dirname "$0")/../scripts/candidate-links.mjs" "$origin")
     phase=open
     description=$(cat <<MARKDOWN
-**Viewing window ends at $deadline.** Open each app and click **Upload test image**. Each click uploads the 36 MiB test card to Amazon S3. After a successful upload, open the S3 image link or share it for up to 15 minutes.
+**Viewing window ends at $deadline.** Every demo below uses the same image, *vapor-test-card.bmp*. Click **Upload test image** in any demo to send the 36 MiB test card to Amazon S3. After a successful upload, open the S3 image link or share it for up to 15 minutes.
 
 1. [Before · Stock EvaporateJS]($origin/a/evaporate/?scenario=cross). Watch task B sign part 6 and S3 reject the PUT.
 2. [After · Sublimate]($origin/a/sublimate/?scenario=success). Watch S3 accept task B’s sixth part and the upload complete.

@@ -2,11 +2,39 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
 import {fixtureFile} from '../demos/sublimate/fixture.js';
+import {proofServer} from '../demos/sublimate/server/http.js';
 import {expectedImage} from './evidence.mjs';
-import {verifySignedImage} from './image-link.mjs';
+import {checkSourceImage, verifySignedImage} from './image-link.mjs';
+
+async function checkPrivateHttpPreview(engine) {
+  const hostname = 'internal-proof-fixture.us-east-2.elb.amazonaws.com';
+  const origin = 'http://' + hostname;
+  const app = proofServer({task: 'A', demo: 'sublimate', scenarios: ['success']});
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  let browser;
+  try {
+    browser = await engine.launch({args: ['--disable-dev-shm-usage', '--unsafely-treat-insecure-origin-as-secure=' + origin,
+      '--no-proxy-server', '--host-resolver-rules=MAP ' + hostname + ' 127.0.0.1:' + app.address().port]});
+    const page = await browser.newPage({serviceWorkers: 'block'});
+    await page.goto(origin + '/a/sublimate/?scenario=success');
+    await checkSourceImage(page);
+    await page.getByTestId('source-image').evaluate(async image => {
+      const bytes = new Uint8Array(await fetch(image.currentSrc).then(response => response.arrayBuffer()));
+      bytes[100_000] ^= 64;
+      image.src = URL.createObjectURL(new Blob([bytes], {type: 'image/bmp'}));
+      await image.decode();
+    });
+    await assert.rejects(checkSourceImage(page), /source preview SHA-256/);
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => app.close(resolve));
+  }
+}
 
 // Deliberately malformed local responses exercise failures a healthy MinIO run cannot produce.
 export async function checkImageFailures(engine) {
+  if (engine.name() === 'chromium') await checkPrivateHttpPreview(engine);
   const key = 'runs/local/success/12345678-abcd-40ab-abcd-123456789abc/fixture.bin';
   const bytes = Buffer.from(await fixtureFile().arrayBuffer());
   let disposition = 'inline; filename="vapor-test-card.bmp"';

@@ -4,7 +4,7 @@
 
 ## Try the signer handoff
 
-The live session page lists the public AWS demos and their closing time. Open **Before · EvaporateJS**, select **Part 6**, and click **Upload test image**. Then use **After · Sublimate** in the top navigation to repeat the upload. Both send the same 36 MiB bitmap with six numbered color bands to Amazon S3 in Ohio. An internal load balancer routes signing requests for parts 1–5 to Fargate task A and part 6 to task B. The tasks share an IAM role and receive distinct temporary credentials.
+The live session page lists the public AWS demos and their closing time. Open **Before · EvaporateJS**, select **Part 6**, and click **Upload test image**. Then use **After · Sublimate** in the top navigation to repeat the upload. All four demos upload `vapor-test-card.bmp` to Amazon S3 in Ohio. It is a 36 MiB bitmap with six numbered color bands. An internal load balancer routes signing requests for parts 1–5 to Fargate task A and part 6 to task B. The tasks share an IAM role and receive distinct temporary credentials.
 
 After a successful upload, click **Open uploaded image in S3**. You can share that direct, read-only S3 link or open it in a private browser window without an AWS account. It works for up to 15 minutes. Failed and cancelled uploads leave no image link.
 
@@ -12,7 +12,9 @@ Each byte-inspector tile previews the first 256 bytes of a part. Select it to se
 
 ## Test another uploader
 
-**Demos 2, 3 and 4 use the same signing fix.** Each task returns a complete presigned S3 URL with its own credentials and signature. When task B signs part 6, the browser uses B’s URL and S3 accepts the part.
+**EvaporateJS, Sublimate, Serial Fetch, and Ferrumist all use the identical test image.** The browser proof hashes the visible source preview for every scenario, including failed and cancelled uploads. On every successful upload it also checks that the shared S3 link returns those exact bytes.
+
+Demos 2, 3 and 4 use the same signing fix. Each task returns a complete presigned S3 URL with its own credentials and signature. When task B signs part 6, the browser uses B’s URL and S3 accepts the part.
 
 | Demo | What it demonstrates | How the browser sends the parts |
 | --- | --- | --- |

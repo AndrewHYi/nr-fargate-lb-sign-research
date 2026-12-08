@@ -1,17 +1,33 @@
+import { createHash } from 'node:crypto';
 import { check, fixtureBytes, fixtureHash, fixtureName, imageHeight, imageWidth, ProofCheck, validateImageReceipt } from './evidence.mjs';
 
 export async function checkSourceImage(page) {
   const preview = page.getByTestId('source-image');
-  await preview.waitFor({state: 'visible'});
-  const matches = await preview.evaluate(async (image, expected) => {
-    await image.decode();
-    if (!image.currentSrc.startsWith('blob:') || image.naturalWidth !== expected.width || image.naturalHeight !== expected.height) return false;
-    const file = await fetch(image.currentSrc).then(r => r.blob());
-    if (file.type !== 'image/bmp' || file.size !== expected.bytes) return false;
-    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('') === expected.hash;
-  }, {width: imageWidth, height: imageHeight, bytes: fixtureBytes, hash: fixtureHash});
-  check(matches, 'visible source preview differs from the canonical test-card image');
+  let file;
+  try {
+    await preview.waitFor({state: 'visible'});
+    file = await preview.evaluateHandle(async (image, {width, height}) => {
+      if (!image.currentSrc.startsWith('blob:')) return null;
+      await image.decode();
+      if (image.naturalWidth !== width || image.naturalHeight !== height) return null;
+      return fetch(image.currentSrc).then(response => response.blob());
+    }, {width: imageWidth, height: imageHeight});
+    check(await file.evaluate((blob, bytes) => blob?.type === 'image/bmp' && blob.size === bytes, fixtureBytes),
+      'source preview dimensions, file size or MIME type differ from the test card');
+
+    // Private ALB pages use HTTP, where Chromium can withhold Web Crypto.
+    // Transfer one part at a time and compute the canonical digest in Node.
+    const hash = createHash('sha256');
+    const chunkBytes = 6 * 1024 * 1024;
+    for (let start = 0; start < fixtureBytes; start += chunkBytes) {
+      const chunk = await file.evaluate(async (blob, [start, end]) =>
+        new Uint8Array(await blob.slice(start, end).arrayBuffer()).toBase64(), [start, start + chunkBytes]);
+      hash.update(Buffer.from(chunk, 'base64'));
+    }
+    check(hash.digest('hex') === fixtureHash, 'source preview SHA-256 differs from the canonical test-card image');
+  } catch (error) {
+    throw error instanceof ProofCheck ? error : new ProofCheck('could not display, decode or read the source preview');
+  } finally { await file?.dispose(); }
 }
 
 export async function checkNoImageLink(page) {
