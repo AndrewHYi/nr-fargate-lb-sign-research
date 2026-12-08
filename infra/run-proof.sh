@@ -3,6 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 run=${1:?usage: infra/run-proof.sh GITHUB_RUN_ID-ATTEMPT OUTPUT_DIRECTORY}
 output_dir=${2:?supply an empty output directory}
+public=no
+case ${3:-proof} in
+  proof) ;;
+  public-demo) public=yes ;;
+  *) echo 'Expected proof or public-demo' >&2; exit 2 ;;
+esac
 [[ $run =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]] || { echo 'Invalid run ID' >&2; exit 2; }
 [[ ! -e $output_dir ]] || { echo 'Output directory already exists' >&2; exit 2; }
 : "${AWS_REGION:?set AWS_REGION to the commercial sandbox region}"
@@ -14,14 +20,14 @@ stack="sublimate-proof-$run"
 deploy() {
   aws cloudformation deploy --stack-name "$stack" --template-file infra/proof.yaml \
     --capabilities CAPABILITY_IAM --parameter-overrides "RunId=$run" "ImagesReady=$1" \
-    "TaskPermissionsBoundary=${TASK_PERMISSIONS_BOUNDARY_ARN:-}" \
+    "PublicDemo=$2" "TaskPermissionsBoundary=${TASK_PERMISSIONS_BOUNDARY_ARN:-}" \
     --tags "Project=SublimateSigningProof" "ProofRun=$run"
 }
 outputs() {
   aws cloudformation describe-stacks --stack-name "$stack" --query 'Stacks[0].Outputs' --output json |
     jq -ec 'map({key:.OutputKey,value:.OutputValue}) | from_entries'
 }
-deploy no
+deploy no no
 base=$(outputs)
 repo=$(jq -er '.Repository' <<< "$base")
 registry=${repo%%/*}
@@ -32,7 +38,7 @@ for demo in evaporate sublimate; do
 done
 docker build --platform linux/amd64 --tag "$repo:proof" proof
 docker push "$repo:proof"
-deploy yes
+deploy yes "$public"
 ready=$(outputs)
 cluster=$(jq -er '.ClusterName' <<< "$ready")
 definition=$(jq -er '.ProofDefinition' <<< "$ready")

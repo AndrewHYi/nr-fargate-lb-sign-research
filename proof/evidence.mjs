@@ -10,8 +10,10 @@ export function check(condition, detail) {
   if (!condition) throw new ProofCheck(detail);
 }
 
-export function proofOrigin(address) {
-  check(/^http:\/\/internal-[a-z0-9.-]+\.elb\.amazonaws\.com$/i.test(address), 'invalid internal ALB origin');
+export function proofOrigin(address, region) {
+  const internal = /^http:\/\/internal-[a-z0-9.-]+\.elb\.amazonaws\.com$/i.test(address);
+  const publicApi = /^https:\/\/[a-z0-9]+\.execute-api\.([a-z0-9-]+)\.amazonaws\.com$/.exec(address);
+  check(internal || (publicApi && publicApi[1] === region), 'invalid proof origin');
   return new URL(address).origin;
 }
 
