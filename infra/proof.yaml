@@ -13,6 +13,10 @@ Parameters:
     Type: String
     AllowedValues: ['yes', 'no']
     Default: 'no'
+  ShutdownCron:
+    Type: String
+    AllowedPattern: 'cron\([0-9]{1,2} [0-9]{1,2} [0-9]{1,2} [0-9]{1,2} \? [0-9]{4}\)'
+    Description: UTC EventBridge cron expression for a public session's initial safety cutoff
   TaskPermissionsBoundary:
     Type: String
     Default: ''
@@ -21,6 +25,7 @@ Conditions:
   EnablePublicDemo: !Equals [!Ref PublicDemo, 'yes']
   UseTaskBoundary: !Not [!Equals [!Ref TaskPermissionsBoundary, '']]
   RunWorkloads: !Equals [!Ref ImagesReady, 'yes']
+  ArmShutdown: !And [!Condition EnablePublicDemo, !Condition RunWorkloads]
 Resources:
   Vpc:
     Type: AWS::EC2::VPC
@@ -165,6 +170,7 @@ Resources:
     DependsOn: PublicRoute
     Properties:
       ApiId: !Ref PublicApi
+      Tags: {Project: SublimateSigningProof, ProofRun: !Ref RunId}
       StageName: '$default'
       AutoDeploy: true
       DefaultRouteSettings:
@@ -496,6 +502,95 @@ Resources:
           LogConfiguration:
             LogDriver: awslogs
             Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: proof}
+  ExpiryLogs:
+    Type: AWS::Logs::LogGroup
+    Condition: ArmShutdown
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/sp-${RunId}-expiry'
+      RetentionInDays: 1
+  ExpiryRole:
+    Type: AWS::IAM::Role
+    Condition: ArmShutdown
+    Properties:
+      PermissionsBoundary: !If [UseTaskBoundary, !Ref TaskPermissionsBoundary, !Ref 'AWS::NoValue']
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - {Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}
+      Policies:
+        - PolicyName: StopThisPublicSession
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: 'ecs:UpdateService', Resource: [!Ref ServiceA, !Ref ServiceB]}
+              - {Effect: Allow, Action: 'elasticloadbalancing:DeleteLoadBalancer', Resource: !Ref Alb}
+              - Effect: Allow
+                Action: apigateway:DELETE
+                Resource: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/${PublicApi}/stages/$default'
+              - {Effect: Allow, Action: ['logs:CreateLogStream', 'logs:PutLogEvents'], Resource: !GetAtt ExpiryLogs.Arn}
+  ExpiryFunction:
+    Type: AWS::Lambda::Function
+    Condition: ArmShutdown
+    Properties:
+      FunctionName: !Sub 'sp-${RunId}-expiry'
+      Role: !GetAtt ExpiryRole.Arn
+      Handler: index.handler
+      Runtime: python3.13
+      Timeout: 120
+      Environment:
+        Variables:
+          CLUSTER: !Ref Cluster
+          SERVICE_A: !Ref ServiceA
+          SERVICE_B: !Ref ServiceB
+          API: !Ref PublicApi
+          ALB: !Ref Alb
+      Code:
+        ZipFile: |
+          import os
+          from concurrent.futures import ThreadPoolExecutor
+          import boto3
+          from botocore.exceptions import ClientError
+
+          ecs = boto3.client('ecs')
+          gateway = boto3.client('apigatewayv2')
+          alb = boto3.client('elbv2')
+
+          def handler(event, context):
+              # Attempt every operation even when one API is unavailable. Lambda retries failed invocations.
+              with ThreadPoolExecutor(max_workers=4) as pool:
+                  operations = [
+                      pool.submit(gateway.delete_stage, ApiId=os.environ['API'], StageName='$default'),
+                      pool.submit(alb.delete_load_balancer, LoadBalancerArn=os.environ['ALB']),
+                  ]
+                  for service in ('SERVICE_A', 'SERVICE_B'):
+                      operations.append(pool.submit(ecs.update_service, cluster=os.environ['CLUSTER'],
+                                                    service=os.environ[service], desiredCount=0))
+                  for result in operations:
+                      try:
+                          result.result()
+                      except ClientError as error:
+                          if error.response['Error']['Code'] not in {
+                              'NotFoundException', 'LoadBalancerNotFound', 'ServiceNotFoundException',
+                              'ClusterNotFoundException', 'ServiceNotActiveException'
+                          }:
+                              raise
+  ExpiryRule:
+    Type: AWS::Events::Rule
+    Condition: ArmShutdown
+    Properties:
+      Name: !Sub 'sp-${RunId}-expiry'
+      State: ENABLED
+      ScheduleExpression: !Ref ShutdownCron
+      Targets: [{Id: stop-public-session, Arn: !GetAtt ExpiryFunction.Arn}]
+  ExpiryPermission:
+    Type: AWS::Lambda::Permission
+    Condition: ArmShutdown
+    Properties:
+      FunctionName: !Ref ExpiryFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !GetAtt ExpiryRule.Arn
 Outputs:
   PublicOrigin: {Condition: EnablePublicDemo, Value: !GetAtt PublicApi.ApiEndpoint}
   Repository: {Value: !GetAtt Images.RepositoryUri}
