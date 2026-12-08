@@ -3,5 +3,6 @@ WORKDIR /opt/proof
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY *.mjs ./
+COPY --from=demo-catalog catalog.json catalog.mjs /opt/demos/sublimate/implementations/
 USER pwuser
 CMD ["node", "run.mjs"]

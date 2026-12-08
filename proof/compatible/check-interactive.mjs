@@ -5,9 +5,11 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {chromium, firefox} from 'playwright';
 import {checkUploads} from '../check-uploads.mjs';
+import {readCatalog} from '../matrix.mjs';
 
 const binary = process.argv[2];
 assert.ok(binary, 'Pass the verified MinIO binary');
+const catalog = await readCatalog();
 const supervisor = spawn(process.execPath, [fileURLToPath(new URL('run.mjs', import.meta.url)), binary, '--interactive'], {
   env: {...process.env, DEMO_PORT: '0'}, stdio: ['ignore', 'pipe', 'inherit'],
 });
@@ -24,7 +26,7 @@ try {
     }
   }
   assert.ok(before, 'The local launcher must print its interactive URL');
-  for (const engine of [chromium, firefox]) await checkUploads(engine, before);
+  for (const engine of [chromium, firefox]) await checkUploads(engine, before, {catalog});
 } finally {
   output.close();
   supervisor.kill('SIGTERM');

@@ -13,6 +13,19 @@ async function showLiveApps() {
     link.href = menu[1] + route;
     link.hidden = false;
   }
+  // Use the deployed catalog so links match the images serving this session.
+  const catalog = await fetch(menu[1] + '/a/sublimate/implementations.json', {credentials: 'omit'});
+  if (!catalog.ok) return;
+  const after = document.querySelector('[data-demo="after"]');
+  const links = document.createDocumentFragment();
+  for (const {id, label} of await catalog.json()) {
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id) || typeof label !== 'string') continue;
+    const link = document.createElement('a');
+    link.href = menu[1] + '/a/sublimate/?' + new URLSearchParams({scenario: 'success', implementation: id});
+    link.textContent = label;
+    links.append(link);
+  }
+  after.after(links);
 }
 
 showLiveApps().catch(() => { /* The session index still works if the status request fails. */ });

@@ -1,8 +1,18 @@
 import { createHash } from 'node:crypto';
 import { GetObjectCommand, ListObjectsV2Command, ListMultipartUploadsCommand } from '@aws-sdk/client-s3';
-import { check, describeParts, fixtureBytes, fixtureHash, fixtureKey, scenarios, validateCase } from './evidence.mjs';
+import { check, describeParts, fixtureBytes, fixtureHash, fixtureKey, scenarios, validateCandidateParts, validateCase } from './evidence.mjs';
+import { demoPath } from './matrix.mjs';
 
 const signaturePattern = /^[0-9a-f]{64}$/;
+
+export async function checkedImplementation(page, expected = {id: 'sublimate', label: 'Sublimate'}) {
+  const heading = page.getByTestId('implementation');
+  const selected = await page.evaluate(() => window.proof.implementation);
+  check(selected === expected.id && await heading.getAttribute('data-implementation') === selected &&
+    await heading.isVisible() && (await heading.innerText()).includes(expected.label),
+    'constructed uploader or visible implementation differs from the selected case');
+  return selected;
+}
 
 async function verifyObject(client, bucket, key) {
   const object = await client.send(new GetObjectCommand({Bucket: bucket, Key: key}));
@@ -31,6 +41,11 @@ async function verifyCancelled(client, bucket, key) {
 async function capture(response, scenario, observed, {origin, storageKey}) {
   const request = response.request();
   const url = new URL(response.url());
+  if (url.origin === origin && url.pathname.startsWith('/a/sublimate/implementations/') && request.resourceType() === 'script') {
+    check(response.ok() && !response.fromServiceWorker(), 'selected implementation script did not load');
+    observed.modules.set(url.pathname, createHash('sha256').update(await response.body()).digest('hex'));
+    return;
+  }
   if (url.origin === origin && request.method() === 'POST' && response.ok()) {
     const [, route, demo, api, scenarioPath, op] = url.pathname.split('/');
     if (demo !== scenarios[scenario] || api !== 'api' || scenarioPath !== scenario) return;
@@ -93,7 +108,7 @@ async function capture(response, scenario, observed, {origin, storageKey}) {
 
 export async function runCase(browser, directory, scenario, options) {
   const demo = scenarios[scenario];
-  const {origin, storageKey, client, bucket, run, label} = options;
+  const {origin, storageKey, client, bucket, run, label, implementation} = options;
   const viewport = {width: 1080, height: 860};
   const context = await browser.newContext({viewport, serviceWorkers: 'block', recordVideo: {dir: directory, size: viewport}});
   let releaseHeldParts;
@@ -112,27 +127,30 @@ export async function runCase(browser, directory, scenario, options) {
       return route.continue();
     });
     const page = await context.newPage();
-    const observed = {issued: new Map(), parts: [], configTasks: new Set(), legacyParts: [], fixedIdentities: new Map()};
+    const observed = {modules: new Map(), issued: new Map(), parts: [], configTasks: new Set(), legacyParts: [], fixedIdentities: new Map()};
     const pending = [];
     let captureFailure;
     page.on('response', response => {
       pending.push(capture(response, scenario, observed, options).catch(error => { captureFailure ??= error; }));
     });
     page.setDefaultTimeout(90_000);
-    const demoUrl = `${origin}/a/${demo}/?scenario=${scenario}`;
+    const demoUrl = origin + demoPath({scenario, implementation});
     if (label) await page.addInitScript(value => { window.proofEnvironment = value; }, label);
     await page.goto(demoUrl);
     if (label) await page.waitForTimeout(1200);
-    const firstPart = scenario === 'cancel' ? page.waitForResponse(response => {
+    const cancelReady = scenario === 'cancel' ? Promise.all([page.waitForResponse(response => {
       const u = new URL(response.url());
       return !!storageKey(u) && response.request().method() === 'PUT' &&
         u.searchParams.get('partNumber') === '1' && response.status() === 200;
-    }) : undefined;
+    }), page.waitForRequest(request => {
+      const url = new URL(request.url());
+      return !!storageKey(url) && request.method() === 'PUT' && Number(url.searchParams.get('partNumber')) > 1;
+    })]) : undefined;
     // Attach a handler immediately, including when the upload fails before the first PUT.
-    firstPart?.catch(() => {});
+    cancelReady?.catch(() => {});
     await page.getByTestId('start').click();
-    if (firstPart) {
-      await firstPart;
+    if (cancelReady) {
+      await cancelReady;
       await page.getByTestId('cancel').click();
     }
     const terminal = {control: 'complete', cross: 'failed', success: 'complete', cancel: 'cancelled'}[scenario];
@@ -159,8 +177,16 @@ export async function runCase(browser, directory, scenario, options) {
         'fixed URLs did not use distinct temporary credentials for A and B');
     }
     const rows = describeParts(observed.issued, observed.parts, key);
-    validateCase(scenario, rows);
+    if (implementation) validateCandidateParts(scenario, rows);
+    else validateCase(scenario, rows);
     const result = {scenario, outcome: terminal, uploadPromise: settlement, parts: rows};
+    let implementationSha256;
+    if (demo === 'sublimate') {
+      const selected = await checkedImplementation(page, implementation);
+      implementationSha256 = observed.modules.get('/a/sublimate/implementations/' + selected + '.js');
+      check(observed.modules.size === 1 && implementationSha256, 'browser loaded a different uploader module');
+      if (implementation) Object.assign(result, {implementation: selected, implementationSha256});
+    }
     if (demo === 'evaporate') result.configurationTask = 'A';
     if (scenario === 'success') {
       check(observed.completeStatus, 'missing backend completion response');
@@ -176,7 +202,7 @@ export async function runCase(browser, directory, scenario, options) {
     await page.waitForTimeout(label ? 3000 : 750);
     const video = page.video();
     await context.close();
-    return {result, videoPath: await video.path()};
+    return {result, videoPath: await video.path(), implementationSha256, key};
   } finally {
     releaseHeldParts();
     await context.close();

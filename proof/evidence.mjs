@@ -66,6 +66,18 @@ export function validateCase(scenario, rows) {
   }
 }
 
+export function validateCandidateParts(scenario, rows) {
+  if (scenario === 'cancel') return validateCase(scenario, rows);
+  check(scenario === 'success', 'unexpected candidate scenario');
+  const accepted = rows.filter(row => row.s3HttpStatus === 200 && row.signerHttpStatus === 200);
+  for (let part = 1; part <= 6; part++) {
+    check(accepted.some(row => row.partNumber === part), 'missing accepted receipt for part ' + part);
+  }
+  check(accepted.some(row => row.signerTask === 'A'), 'candidate lacks an accepted part signed by task A');
+  const sixth = accepted.filter(row => row.partNumber === 6);
+  check(sixth.every(row => row.signerTask === 'B'), 'candidate sixth part was not signed by task B');
+}
+
 function exactFields(obj, fields) {
   check(obj && typeof obj === 'object' && !Array.isArray(obj) &&
     Object.keys(obj).sort().join('|') === fields.sort().join('|'), 'summary has unexpected fields');
@@ -73,7 +85,7 @@ function exactFields(obj, fields) {
 
 // Apply the same public schema before export and import. No public field accepts a URL,
 // free-form error message, cookie, authorization header or AWS credential identifier.
-export function validateSummary(data, run, scenario) {
+export function validateSummary(data, run, scenario, validateParts = validateCase) {
   const fields = ['environment', 'region', 'run', 'revisions', 'scenario', 'outcome', 'uploadPromise', 'parts'];
   const legacy = scenarios[scenario] === 'evaporate';
   const finished = scenario === 'control' || scenario === 'success';
@@ -109,5 +121,5 @@ export function validateSummary(data, run, scenario) {
   }
   if (finished) check(new Set(data.parts.filter(p => p.s3HttpStatus === 200).map(p => p.partNumber)).size === 6,
     'missing S3 receipt for fixture part');
-  validateCase(scenario, data.parts);
+  validateParts(scenario, data.parts);
 }

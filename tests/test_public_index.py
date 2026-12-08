@@ -77,6 +77,20 @@ class PublicSessionIndex(unittest.TestCase):
         self.command("retire", "123-1")
         self.command("require-open", "123-1", success=False)
 
+    def test_refresh_links_keeps_the_verified_origin_deadline_and_owner(self):
+        self.command("reserve", "123-1", TIMEOUT)
+        self.command("refresh-links", "123-1", ORIGIN, success=False)
+        self.command("open", "123-1", ORIGIN, EXPIRY)
+        first = self.body.splitlines()[0]
+        self.command("refresh-links", "124-1", ORIGIN, success=False)
+        self.command("refresh-links", "123-1", ORIGIN.replace("example123", "unrelated"), success=False)
+        self.command("refresh-links", "123-1", ORIGIN)
+        self.assertEqual(self.body.splitlines()[0], first)
+        catalog = json.loads((ROOT / "demos/sublimate/implementations/catalog.json").read_text())
+        for candidate in catalog:
+            self.assertIn(ORIGIN + "/a/sublimate/?scenario=success&implementation=" + candidate["id"], self.body)
+        self.command("refresh-links", "123-1", ORIGIN, now=EXPIRY, success=False)
+
     def test_startup_timeout_and_failed_cleanup_retain_reservation(self):
         self.command("reserve", "123-1", TIMEOUT)
         self.command("reserve", "456-1", TIMEOUT, success=False)

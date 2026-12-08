@@ -2,7 +2,7 @@ import { execFileSync, fork, spawn } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile, copyFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,8 @@ import { S3Client, CreateBucketCommand, ListMultipartUploadsCommand } from '@aws
 import { AssumeRoleCommand, STSClient } from '@aws-sdk/client-sts';
 import { chromium } from 'playwright';
 import { runCase } from '../browser-case.mjs';
-import { check, ProofCheck, scenarios } from '../evidence.mjs';
+import { check, ProofCheck } from '../evidence.mjs';
+import { artifactPath, checkHostedCatalog, demoPath, readCatalog, runMatrix } from '../matrix.mjs';
 
 const [binary, destination] = process.argv.slice(2);
 check(binary && destination, 'Expected a verified MinIO executable and --interactive or an output directory');
@@ -58,6 +59,7 @@ function closeServer(server) {
 }
 
 async function runProof() {
+  const catalog = await readCatalog();
   const run = 'local-' + randomBytes(8).toString('hex');
   const temp = await mkdtemp(join(tmpdir(), 'sublimate-minio-'));
   const cleanup = [() => rm(temp, {recursive: true, force: true})];
@@ -164,9 +166,13 @@ async function runProof() {
     });
     const origin = 'http://127.0.0.1:' + await listen(proxy, interactive ? demoPort : 0);
     cleanup.push(() => closeServer(proxy));
+    await checkHostedCatalog(origin, catalog);
     if (interactive) {
       console.log('Before · EvaporateJS   ' + origin + before);
       console.log('After  · Sublimate     ' + origin + after);
+      for (const implementation of catalog) {
+        console.log(implementation.label + '   ' + origin + demoPath({scenario: 'success', implementation}));
+      }
       console.log('Open either URL and click Upload fixture. Press Ctrl+C to stop and remove local data.');
       // Start a fresh pair of sessions and a clean bucket before the temporary credentials expire.
       await pause(11 * 60 * 60 * 1000);
@@ -195,18 +201,30 @@ async function runProof() {
     await mkdir(dirname(output), {recursive: true});
     const staged = await mkdtemp(join(dirname(output), '.minio-recordings-'));
     cleanup.push(() => rm(staged, {recursive: true, force: true}));
-    for (const scenario of Object.keys(scenarios)) {
-      console.log('Running local MinIO case ' + scenario);
-      const {result, videoPath} = await runCase(browser, temp, scenario, {origin, storageKey, client, bucket, run, label: 'Local MinIO'});
-      const active = await client.send(new ListMultipartUploadsCommand({Bucket: bucket}));
+    await runMatrix(catalog, async experiment => {
+      const path = artifactPath(experiment);
+      const {result, videoPath, key, implementationSha256} = await runCase(browser, temp, experiment.scenario, {
+        origin, storageKey, client, bucket, run, label: 'Local MinIO', implementation: experiment.implementation});
+      if (implementationSha256) {
+        const id = experiment.implementation?.id ?? 'sublimate';
+        const expected = await sha256(join(root, 'demos/sublimate/dist/implementations', id + '.js'));
+        check(implementationSha256 === expected, 'browser uploader module differed from the local build');
+      }
+      const active = await client.send(new ListMultipartUploadsCommand({Bucket: bucket, Prefix: key}));
       check(!active.IsTruncated && !active.Uploads?.length, 'MinIO reported an orphaned multipart upload');
       const summary = {environment: 'Local MinIO', storageRelease: release,
         run, provenance,
         distinctTemporarySessions: true, ...result, remainingMultipartUploads: 0};
-      await writeFile(join(staged, scenario + '.json'), JSON.stringify(summary, null, 2) + '\n');
-      await copyFile(videoPath, join(staged, scenario + '.webm'));
-      console.log(scenario + ' verified: ' + result.outcome);
-    }
+      const size = (await stat(videoPath)).size;
+      check(size > 0 && size < 95 * 1024 * 1024, 'invalid recording size');
+      const prefix = join(staged, path);
+      await mkdir(dirname(prefix), {recursive: true});
+      await writeFile(prefix + '.json', JSON.stringify(summary, null, 2) + '\n');
+      await copyFile(videoPath, prefix + '.webm');
+      console.log(path + ' verified: ' + result.outcome);
+    });
+    const active = await client.send(new ListMultipartUploadsCommand({Bucket: bucket}));
+    check(!active.IsTruncated && !active.Uploads?.length, 'MinIO reported an orphaned multipart upload');
     // Publish a complete set in one rename. A nonempty destination cannot be replaced.
     await rename(staged, output);
     console.log('Verified recordings and sanitized receipts: ' + output);
