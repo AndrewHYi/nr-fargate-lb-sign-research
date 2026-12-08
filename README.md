@@ -1,4 +1,9 @@
-<!-- public-fargate:47966240822-1 phase=starting expires=2026-12-08T03:52:59Z -->
+<!-- public-fargate:47966240822-1 phase=open expires=2026-12-11T02:06:27Z -->
 # Live Fargate upload demos
 
-The [verification run](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/47966240822/attempts/1) is preparing the demos. Verified links will appear here.
+**Viewing window ends at 2026-12-11T02:06:27Z.** Open each app and click **Upload fixture**. Each click sends a fresh 36 MiB file to Amazon S3.
+
+1. [Before · Stock EvaporateJS](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/evaporate/?scenario=cross). Watch task B sign part 6 and S3 reject the PUT.
+2. [After · Sublimate](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/sublimate/?scenario=success). Watch S3 accept task B’s sixth part and the upload complete.
+
+[Open the AWS demo menu](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/) · [Verification run](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/47966240822/attempts/1)
