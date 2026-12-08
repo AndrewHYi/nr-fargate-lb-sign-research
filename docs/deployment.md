@@ -18,6 +18,22 @@ The live index reserves one public session before provisioning. A second launch 
 
 The public mode adds an HTTP API, a VPC link, and an ingress rule scoped to that link. API Gateway forwards the viewer host and the original path, preserving the apps' same-origin cookie and POST checks. The bucket accepts the generated public HTTPS origin for CORS. The API's default throttle is 10 requests/second with a burst of 25. Fixture bytes travel directly to S3. The fixed-duration session and throttling reduce expected costs. AWS billing can still exceed a budget. [Private ALB integrations](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-private.html)
 
+## Trace a demo request
+
+Open either live app and select a part under **Fixture bytes**. Each tile maps the first 256 bytes of that part to grayscale. The hex row shows the first 16 bytes and their offset in the same file sent to S3.
+
+Click **Upload fixture** and follow **Developer trace**. Filter the browser console for `[upload trace]` or inspect `window.proof.trace`. Expand **Request ID** on a signing or lifecycle API response to copy the ID. It matches one structured event in the Fargate task log. The browser captures the HTTP result for direct S3 requests.
+
+With access to the proof stack, open its **Logs** resource in CloudFormation and select the log group in CloudWatch Logs Insights. Copy the request ID from the browser into this query.
+
+```text
+fields @timestamp, demo, scenario, task, action, status, elapsedMs
+| filter event = "upload-api" and requestId = "PASTE-REQUEST-ID"
+| sort @timestamp asc
+```
+
+The log group retains these events for one day. Each entry contains the operation, task, HTTP result, elapsed time and request ID. The public browser trace can be used without AWS access.
+
 ## Prepare a commercial AWS sandbox
 
 Use a dedicated sandbox account and a region with two available AZs, Fargate and application load balancers. The stack uses a VPC, two public subnets for outbound connectivity, an **internal** ALB, ECR, private S3 storage, CloudWatch Logs and three Fargate tasks. Budget for these resources and public IPv4 addresses until cleanup finishes.

@@ -2,6 +2,8 @@
 
 **[Open the live Fargate demos](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** and click **Upload fixture** in each. Both browsers upload the same 36 MiB file directly to Amazon S3 in Ohio. An internal Application Load Balancer sends the signing requests for parts 1–5 to task A and part 6 to task B. The tasks share an IAM role and receive distinct temporary credentials.
 
+Select a **Fixture bytes** tile to see the actual bytes from that part. During the upload, follow the signing task and S3 status in **Developer trace**. [Trace a request in CloudWatch](./docs/deployment.md#trace-a-demo-request)
+
 | Demo | What happens when the load balancer switches to B | Commercial AWS recording and evidence |
 | --- | --- | --- |
 | [Stock EvaporateJS 2.1.4](https://github.com/AndrewHYi/evaporate-fargate-demo) | B signs successfully. The browser combines B’s signature with A’s credential. S3 rejects part 6 with HTTP 403 `SignatureDoesNotMatch`. The page shows **5 of 6 parts**. | [Recording](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/main/recordings/47966240822-1/cross.webm) · [S3 responses](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/main/recordings/47966240822-1/cross.json) |
