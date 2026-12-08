@@ -113,9 +113,13 @@ export async function checkUploads(engine, before, {catalog, region}) {
     const page = await browser.newPage();
     await page.goto(before);
     const navigation = page.getByRole('navigation', {name: 'Demo apps'});
-    const beforeLink = navigation.getByRole('link', {name: 'Before · EvaporateJS'});
-    const afterLink = navigation.getByRole('link', {name: 'After · Sublimate'});
+    const beforeLink = navigation.getByRole('link', {name: 'Before · EvaporateJS', exact: true});
+    const afterLink = navigation.getByRole('link', {name: 'After · Sublimate', exact: true});
     assert.equal(await beforeLink.getAttribute('aria-current'), 'page');
+    for (const implementation of catalog) {
+      const link = navigation.getByRole('link', {name: 'After · ' + implementation.label, exact: true});
+      assert.equal(await link.getAttribute('href'), demoPath({scenario: 'success', implementation}));
+    }
     await checkSixthPart(page, 'cross', region);
     console.log(engine.name() + ' cross: part 6 returned 403, upload failed');
     await afterLink.click();
@@ -130,8 +134,7 @@ export async function checkUploads(engine, before, {catalog, region}) {
     await afterLink.click();
     for (const implementation of catalog) {
       current = implementation.id;
-      const link = navigation.locator('a[data-implementation="' + implementation.id + '"]');
-      assert.equal(await link.innerText(), implementation.label);
+      const link = navigation.getByRole('link', {name: 'After · ' + implementation.label, exact: true});
       await link.click();
       await page.waitForURL(origin + demoPath({scenario: 'success', implementation}));
       assert.equal(await link.getAttribute('aria-current'), 'page');

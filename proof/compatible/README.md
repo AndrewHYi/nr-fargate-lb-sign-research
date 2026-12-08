@@ -22,13 +22,14 @@ From the recursive checkout, start the two Node signers and local MinIO:
 ./proof/compatible/run.sh --interactive
 ```
 
-Registered implementations appear in the app navigation and the launcher output. Their success and cancellation receipts are written under `experiments/<id>/` in recording mode. [Add a module and demo](../../docs/add-an-implementation.md)
+Each registered implementation appears as **After ·** followed by its display name in the app navigation and the launcher output. Their success and cancellation receipts are written under `experiments/<id>/` in recording mode. [Add a module and demo](../../docs/add-an-implementation.md)
 
 Keep the terminal running. Open the links it prints in Chrome, Firefox or a Chromium-based browser. The source preview shows `vapor-test-card.bmp` before uploading. Each click on **Upload test image** creates a fresh upload.
 
 1. [Before · EvaporateJS](http://127.0.0.1:4173/a/evaporate/?scenario=cross). Click **Upload test image**. Five parts succeed, then **Load balancer credential mismatch** shows task A's browser credentials, task B's signature, and MinIO's HTTP 403 `SignatureDoesNotMatch`.
 2. [After · Sublimate](http://127.0.0.1:4173/a/sublimate/?scenario=success). Click **Upload test image**. Task B's **Accepted PUTs** column shows part 6, progress reaches 100%, and the upload promise resolves.
-3. Open the uploaded-image link in the completed demo to inspect the test card served by MinIO. For the all-A control, return to Evaporate, choose **Stay on task A**, upload again and open its result. Failed and cancelled uploads have no result link.
+3. Choose [After · Serial Fetch](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=serial-fetch) or [After · Ferrumist](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=ferrumist) to repeat the handoff with a different browser uploader.
+4. Open the uploaded-image link in the completed demo to inspect the test card served by MinIO. For the all-A control, return to Evaporate, choose **Stay on task A**, upload again and open its result. Failed and cancelled uploads have no result link.
 
 These URLs connect to the machine running the launcher. The browser connects directly to loopback and needs no flags. To use another port, run `DEMO_PORT=4174 ./proof/compatible/run.sh --interactive` and use the printed URLs. Press Ctrl+C to shut down the signers and remove temporary storage. For long sessions, the launcher resets its temporary storage and credentials every 11 hours.
 

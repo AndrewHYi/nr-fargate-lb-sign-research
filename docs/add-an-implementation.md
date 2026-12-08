@@ -1,10 +1,10 @@
 # Add an uploader implementation and demo
 
-Every registered uploader gets its own browser demo, fixture inspector, developer trace, and two integration cases. Demo 1 (EvaporateJS) shows S3 rejecting part 6 when the signer changes. Demo 2 (Sublimate) demonstrates the fix. The browser uses the complete S3 URL issued by the signing task, keeping that task’s credentials and signature together.
+Every registered uploader gets its own browser demo, fixture inspector, developer trace, and two integration cases. **Before · EvaporateJS** shows S3 rejecting part 6 when the signer changes. Every **After** demo exercises the same signing fix. The browser uses the complete S3 URL issued by the signing task, keeping that task’s credentials and signature together.
 
-Demo 3 (Serial Fetch) shows what changes when you supply your own uploader. It uses the same signing API, Fargate tasks, and fixture as Demo 2. Sublimate batches URL requests, uploads up to five parts concurrently with XHR, and retries transient failures. Serial Fetch requests and uploads one part at a time with native `fetch()`, making one attempt per part. The harness tests the same successful handoff and cancellation for both.
+**After · Serial Fetch** shows what changes when you supply your own uploader. It uses the same signing API, Fargate tasks, and fixture as **After · Sublimate**. Sublimate batches URL requests, uploads up to five parts concurrently with XHR, and retries transient failures. Serial Fetch requests and uploads one part at a time with native `fetch()`, making one attempt per part. The harness tests the same successful handoff and cancellation for both.
 
-Demo 4 (Ferrumist) is a worked example of registering a packaged class. Its entry re-exports a separate npm dependency installed from GitHub at a full commit SHA. The demo manifest and lockfile record the dependency, so a clean checkout builds it with `npm ci`. The package embeds Rust-compiled Wasm in a single lazy-loaded browser module, so the existing receipt digest covers the JavaScript adapter and Wasm together. Rust requests signed URLs from the same backend in batches of two and uploads parts sequentially. [Ferrumist package and rebuild guide](https://github.com/AndrewHYi/ferrumist)
+**After · Ferrumist** is a worked example of registering a packaged class. Its entry re-exports a separate npm dependency installed from GitHub at a full commit SHA. The demo manifest and lockfile record the dependency, so a clean checkout builds it with `npm ci`. The package embeds Rust-compiled Wasm in a single lazy-loaded browser module, so the existing receipt digest covers the JavaScript adapter and Wasm together. Rust requests signed URLs from the same backend in batches of two and uploads parts sequentially. [Ferrumist package and rebuild guide](https://github.com/AndrewHYi/ferrumist)
 
 ## Start with a module
 
@@ -15,7 +15,7 @@ git -C demos/sublimate switch -c feat/team-uploader
 node demos/sublimate/scripts/add-implementation.mjs team-uploader "Team uploader"
 ```
 
-This creates `demos/sublimate/implementations/team-uploader/index.js` and registers its ID and display name in `implementations/catalog.json`. The starter is an editable copy of Serial Fetch. Replace its internals with the solution you want to measure. A passing run of the unmodified starter measures Serial Fetch again.
+This creates `demos/sublimate/implementations/team-uploader/index.js` and registers its ID and display name in `implementations/catalog.json`. Supply the bare display name, such as `Team uploader`. The session index, app navigation and local launcher automatically display **After · Team uploader**. The starter is an editable copy of Serial Fetch. Replace its internals with the solution you want to measure. A passing run of the unmodified starter measures Serial Fetch again.
 
 To use a class from an existing package, install it in the demo host, then give the generator its import specifier and exported name. For example, if your package exports a class named `Uploader`:
 

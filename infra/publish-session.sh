@@ -75,11 +75,13 @@ case $mode in
     description=$(cat <<MARKDOWN
 **Viewing window ends at $deadline.** Every demo below uses the same image, *vapor-test-card.bmp*. Click **Upload test image** in any demo to send the 36 MiB test card to Amazon S3. After a successful upload, open the S3 image link or share it for up to 15 minutes.
 
-1. [Before · Stock EvaporateJS]($origin/a/evaporate/?scenario=cross). Watch task B sign part 6 and S3 reject the PUT.
+The **Before** demo uses the stock EvaporateJS signer. Every **After** demo uses a complete S3 URL from the task that signs the part.
+
+1. [Before · EvaporateJS]($origin/a/evaporate/?scenario=cross). Watch task B sign part 6 and S3 reject the PUT.
 2. [After · Sublimate]($origin/a/sublimate/?scenario=success). Watch S3 accept task B’s sixth part and the upload complete.
 $candidates
 
-[Open the AWS demo menu]($origin/) · [Verification run]($workflow)
+[Open the AWS demo menu]($origin/) (baseline pair) · [Verification run]($workflow)
 MARKDOWN
 )
     ;;
@@ -100,9 +102,9 @@ MARKDOWN
       deadline=$now
       description="**The public viewing window is closing.** AWS cleanup for [session $run]($workflow) is in progress."
     else
-      description="**The public viewing window is closed.** Verified sessions publish two clickable AWS demo links here.
+      description="**The public viewing window is closed.** Each open session lists the Before demo and all registered After demos here.
 
-[Last session]($workflow) · [How to open a session](https://github.com/$repo/blob/main/docs/deployment.md#open-the-two-live-demos-on-the-internet)"
+[Last session]($workflow) · [How to open a session](https://github.com/$repo/blob/main/docs/deployment.md#open-the-live-demos-on-the-internet)"
     fi
     ;;
   *) echo 'Unknown public session operation' >&2; exit 2 ;;

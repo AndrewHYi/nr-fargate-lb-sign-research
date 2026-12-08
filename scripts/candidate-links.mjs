@@ -9,5 +9,5 @@ const entries = validateCatalog(JSON.parse(readFileSync(new URL('../demos/sublim
 for (const [i, {id, label}] of entries.entries()) {
   // Encode punctuation so labels stay literal text inside GitHub Markdown links.
   const text = label.replace(/[^\p{L}\p{N} -]/gu, c => '&#' + c.codePointAt(0) + ';');
-  console.log((i + 3) + '. [' + text + '](' + origin + '/a/sublimate/?scenario=success&implementation=' + id + ')');
+  console.log((i + 3) + '. [After · ' + text + '](' + origin + '/a/sublimate/?scenario=success&implementation=' + id + ')');
 }
