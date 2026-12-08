@@ -4,6 +4,8 @@ Perform this once the project owner ends the project. A session deadline closes 
 
 ## Finish the last session
 
+Before retiring the connection, open the published comparison and confirm it links to the intended final run’s four recordings and four JSON receipts. If that run exists only as a workflow artifact, download it before its 30-day expiry, import and publish the evidence in both demo repositories, update the parent’s pins and verify the comparison page. The proof bucket’s one-day lifecycle makes it unsuitable for archival. [Read and retain the evidence](deployment.md#read-and-retain-the-evidence)
+
 1. Review the [live index](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md) and wait for the final cleanup job or dispatch [cleanup for the original run](deployment.md#clean-up-an-interrupted-run). Run `infra/verify-cleanup.sh RUN_ID-ATTEMPT` in the original account and region. Repeat for any other proof stacks. The index must release its reservation before you disconnect the workflow.
 2. Use Bash with AWS CLI v2, jq and gh. Read the connection from the repository and confirm your session matches it before removing anything.
 
