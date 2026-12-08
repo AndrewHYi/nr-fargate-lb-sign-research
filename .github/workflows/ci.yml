@@ -37,5 +37,8 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           compression-level: 0
+      - name: Click through both interactive demos in an ordinary browser
+        timeout-minutes: 3
+        run: node proof/compatible/check-interactive.mjs "$(proof/compatible/minio.sh)"
       - name: Verify the published comparison and its receipts
         run: node site/build.mjs "$RUNNER_TEMP/comparison"

@@ -4,7 +4,7 @@ Upload the same 36 MiB file twice. In both mixed-task cases, A signs parts 1–5
 
 ## 1. Clone the experiment
 
-Use macOS or Linux with Git, Node.js 22 or newer, npm, Bash and curl. The first run downloads the dependencies, Chromium and a checksum-verified MinIO binary. A recursive clone includes both demos and the pinned browser library.
+Use macOS or Linux with Git, Node.js 22 or newer, npm, Bash and curl. The launcher downloads the dependencies and a checksum-verified MinIO binary. Recording a run also downloads Chromium. A recursive clone includes both demos and the pinned browser library.
 
 ```sh
 work=$(mktemp -d)
@@ -14,7 +14,23 @@ cd "$work/research"
 
 If you already cloned the parent, run `git submodule update --init --recursive` there. On Linux, if Playwright reports missing system libraries, run `npm ci --prefix proof` followed by `(cd proof && npx --no-install playwright install-deps chromium)`.
 
-## 2. Watch the four uploads
+## 2. Run the interactive demos
+
+From the recursive checkout, start the two Node signers and local MinIO:
+
+```sh
+./proof/compatible/run.sh --interactive
+```
+
+Keep the terminal running. Open the links it prints in Chrome or Chromium. Each click on **Upload fixture** creates a fresh upload.
+
+1. [Before · EvaporateJS](http://127.0.0.1:4173/a/evaporate/?scenario=cross). Click **Upload fixture**. Five parts succeed, then **Load balancer credential mismatch** shows task A's browser credentials, task B's signature, and MinIO's HTTP 403 `SignatureDoesNotMatch`.
+2. [After · Sublimate](http://127.0.0.1:4173/a/sublimate/?scenario=success). Click **Upload fixture**. Task B's **Accepted PUTs** column shows part 6, progress reaches 100%, and the upload promise resolves.
+3. For the control, return to Evaporate, choose **Stay on task A**, and upload again. MinIO accepts all six parts.
+
+These URLs connect to the machine running the launcher. The browser connects directly to loopback and needs no flags. To use another port, run `DEMO_PORT=4174 ./proof/compatible/run.sh --interactive` and use the printed URLs. Press Ctrl+C to shut down the signers and remove temporary storage. For long sessions, the launcher resets its temporary storage and credentials every 11 hours.
+
+## 3. Record all four uploads
 
 ```sh
 results=$(mktemp -d)/recordings
@@ -25,7 +41,7 @@ The runner clicks **Upload fixture** in each scenario and **Cancel** in the last
 
 Watch for **“cross verified: failed”** in the terminal. This is the expected outcome for stock Evaporate after MinIO rejects the sixth PUT. The full run succeeds when all four scenarios match their expected results.
 
-## 3. Compare the sixth PUT
+## 4. Compare the sixth PUT
 
 Play `cross.webm` and `success.webm` from the results directory. On macOS, `open "$results"` opens it in Finder. In the first recording, look for the browser credential from A, signer B and the 83% progress bar. In the second, look for part 6 in B’s **Accepted PUTs** column and the resolved upload promise.
 
@@ -39,7 +55,7 @@ jq '{uploadPromise, abortHttpStatus, completedObjects, remainingMultipartUploads
 
 Both part-six signers return HTTP 200. Evaporate keeps A’s credentials, so MinIO rejects B’s signature with HTTP 403. Sublimate sends the complete presigned URL from B, so MinIO accepts the PUT with HTTP 200. The browser and backend signing contract change together.
 
-## 4. Check the controls
+## 5. Check the controls
 
 | Scenario | What the runner verifies |
 | --- | --- |
@@ -56,7 +72,7 @@ In the Evaporate client, follow `aws_key`, `x-amz-security-token` and the signat
 
 The app reverse proxy dispatches HTTP requests to two independent Node processes. Both run the existing demo handlers and use distinct MinIO STS sessions with the same bucket policy. The stock browser's access key ID and session token are checked against task A's configuration for every PUT. After MinIO returns the 403, the Evaporate demo explicitly cancels the upload to stop stock retries. The rejected promise and cleanup follow that cancellation. Each Sublimate PUT is matched to the exact presigned URL issued by a task, and the two sets of temporary credentials are compared in memory.
 
-A second loopback proxy copies the AWS SDK's signed `x-amz-checksum-sha256` query parameter into the matching HTTP header. This MinIO release reads multipart SHA-256 checksums from that header. The proxy forwards the original request method, Host, query, signature and body. MinIO checks the signature and content checksum and supplies the HTTP response. Chromium's hostname mapping lets stock Evaporate sign a virtual-hosted address on its default HTTP port while every service listens on an unprivileged ephemeral port.
+A second loopback proxy copies the AWS SDK's signed `x-amz-checksum-sha256` query parameter into the matching HTTP header. This MinIO release reads multipart SHA-256 checksums from that header. The proxy forwards the original request method, query, signature and body. MinIO checks the signature and content checksum and supplies the HTTP response. Stock Evaporate signs the virtual hostname without a port. During recording, Chromium maps that hostname to the adapter socket. In interactive mode a regular browser sends the virtual hostname with the adapter port. The adapter removes that local port from the stock Host header before forwarding the request to MinIO. In both modes MinIO receives the hostname Evaporate signed.
 
 The runner downloads and hashes both completed objects independently using the S3 API. The fixture contains 37,748,736 bytes with SHA-256 `1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a`. The runner removes the temporary bucket, disk data and test processes on exit. The MinIO binary stays in the user's cache and its release SHA-256 is rechecked on each run. [Upstream release and binary digests](https://github.com/minio/minio/releases/tag/RELEASE.2025-09-07T16-13-09Z) · [MinIO STS AssumeRole](https://github.com/minio/minio/blob/RELEASE.2025-09-07T16-13-09Z/docs/sts/assume-role.md).
 

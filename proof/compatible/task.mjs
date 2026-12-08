@@ -8,7 +8,7 @@ import { proofServer as fixedServer } from '../../demos/sublimate/server/http.js
 import { sessions as fixedSessions } from '../../demos/sublimate/server/sessions.js';
 
 // The supervisor sends only this task's STS session to its dedicated process.
-process.once('message', async ({credentials, endpoint, config}) => {
+process.once('message', async ({credentials, endpoint, config, browserS3Origin}) => {
   const s3 = new S3Client({region: config.region, credentials, endpoint, forcePathStyle: true,
     maxAttempts: 1, requestChecksumCalculation: 'WHEN_REQUIRED'});
   const backends = [
@@ -20,7 +20,13 @@ process.once('message', async ({credentials, endpoint, config}) => {
     const settings = {...config, demo};
     const route = routes({config: settings, s3, sessions: sessions(s3, settings), credentials: async () => credentials});
     const app = server({...settings, scenarios, route: async req => {
-      try { return await route(req); }
+      try {
+        const result = await route(req);
+        // The stock signer validates the portless virtual host Evaporate signed.
+        // Interactive browsers reach its loopback adapter through an unprivileged port.
+        if (browserS3Origin && demo === 'evaporate' && req.action === 'config') result.s3Origin = browserS3Origin;
+        return result;
+      }
       catch (error) {
         const name = /^[A-Za-z][A-Za-z0-9]{0,79}$/.test(error.name) ? error.name : 'Error';
         console.error(demo, settings.task, req.action, name, error.$metadata?.httpStatusCode ?? '');

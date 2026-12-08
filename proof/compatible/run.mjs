@@ -14,15 +14,20 @@ import { runCase } from '../browser-case.mjs';
 import { check, ProofCheck, scenarios } from '../evidence.mjs';
 
 const [binary, destination] = process.argv.slice(2);
-check(binary && destination, 'Expected verified MinIO executable and output directory');
+check(binary && destination, 'Expected a verified MinIO executable and --interactive or an output directory');
+const interactive = destination === '--interactive';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const bucket = 'proof-bucket', region = 'us-east-1', domain = 's3.localhost';
-const run = 'local-' + randomBytes(8).toString('hex');
-const s3Origin = 'http://' + bucket + '.' + domain;
+const virtualHost = bucket + '.' + domain;
+const s3Origin = 'http://' + virtualHost;
+const demoPort = Number(process.env.DEMO_PORT ?? 4173);
+if (interactive) check(Number.isInteger(demoPort) && demoPort >= 0 && demoPort <= 65535, 'Invalid DEMO_PORT');
+const before = '/a/evaporate/?scenario=cross';
+const after = '/a/sublimate/?scenario=success';
 const release = 'RELEASE.2025-09-07T16-13-09Z';
 
-async function listen(server) {
-  server.listen(0, '127.0.0.1');
+async function listen(server, port = 0) {
+  server.listen(port, '127.0.0.1');
   await once(server, 'listening');
   return server.address().port;
 }
@@ -41,6 +46,7 @@ function closeServer(server) {
 }
 
 async function runProof() {
+  const run = 'local-' + randomBytes(8).toString('hex');
   const temp = await mkdtemp(join(tmpdir(), 'sublimate-minio-'));
   const cleanup = [() => rm(temp, {recursive: true, force: true})];
   const env = {PATH: process.env.PATH, TMPDIR: temp, AWS_EC2_METADATA_DISABLED: 'true'};
@@ -89,6 +95,10 @@ async function runProof() {
     // Duplicate that value on the local storage hop. Preserve the signed Host, query and body byte-for-byte.
     const storageAdapter = createServer((incoming, outgoing) => {
       const headers = {...incoming.headers};
+      // Evaporate signs the hostname alone. Restore that exact Host on the ordinary-browser loopback hop.
+      if (interactive && headers.host === virtualHost + ':' + adapterPort) {
+        headers.host = virtualHost;
+      }
       if (incoming.method === 'PUT') {
         const checksum = new URL(incoming.url, endpoint).searchParams.get('x-amz-checksum-sha256');
         if (checksum && !headers['x-amz-checksum-sha256']) headers['x-amz-checksum-sha256'] = checksum;
@@ -102,7 +112,7 @@ async function runProof() {
     const sessions = [];
     for (const task of ['A','B']) {
       const reply = await sts.send(new AssumeRoleCommand({
-        RoleArn: 'arn:aws:iam::000000000000:role/proof', RoleSessionName: 'proof-' + task, DurationSeconds: 3600,
+        RoleArn: 'arn:aws:iam::000000000000:role/proof', RoleSessionName: 'proof-' + task, DurationSeconds: interactive ? 43200 : 3600,
         Policy: JSON.stringify({Version: '2012-10-17', Statement: [{Effect: 'Allow', Action: 's3:*',
           Resource: ['arn:aws:s3:::' + bucket, 'arn:aws:s3:::' + bucket + '/*']}]}),
       }));
@@ -114,19 +124,52 @@ async function runProof() {
       const ready = Promise.race([once(child, 'message'), once(child, 'exit').then(() => {
         throw new Error('Task exited before readiness');
       })]);
-      child.send({config: {bucket, run, region, task, s3Origin}, endpoint: browserStorage, credentials: identity});
+      child.send({config: {bucket, run, region, task, s3Origin}, endpoint: browserStorage, credentials: identity,
+        browserS3Origin: interactive ? s3Origin + ':' + adapterPort : undefined});
       const [listeners] = await ready;
       for (const [demo, port] of Object.entries(listeners)) ports[task.toLowerCase() + '/' + demo] = port;
     }
     check(Object.keys(sessions[0]).every(k => sessions[0][k] !== sessions[1][k]), 'Task sessions are not distinct');
 
+    const entries = new Map();
+    if (interactive) {
+      const navigation = '<nav aria-label="Compare live demos" style="text-align:center;padding:.8rem">' +
+        '<a href="' + before + '">Before · EvaporateJS</a> &nbsp; / &nbsp; ' +
+        '<a href="' + after + '">After · Sublimate</a></nav>';
+      for (const demo of ['evaporate', 'sublimate']) {
+        const html = await readFile(join(root, 'demos', demo, 'dist/index.html'), 'utf8');
+        entries.set('/a/' + demo + '/', html
+          .replace('<head>', '<head><script>window.proofEnvironment="Local MinIO";</script>')
+          .replace('<body>', '<body>' + navigation));
+      }
+    }
     const proxy = createServer((incoming, outgoing) => {
+      if (interactive) {
+        if (incoming.headers.host !== '127.0.0.1:' + proxy.address().port) { outgoing.writeHead(403).end(); return; }
+        const path = incoming.url.split('?')[0];
+        if (incoming.method === 'GET' && path === '/') {
+          outgoing.writeHead(302, {Location: before}).end();
+          return;
+        }
+        if (incoming.method === 'GET' && entries.has(path)) {
+          outgoing.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}).end(entries.get(path));
+          return;
+        }
+      }
       const port = ports[incoming.url.split('/').slice(1, 3).join('/')];
       if (!port) { outgoing.writeHead(404).end(); return; }
       forward(incoming, outgoing, port, incoming.headers);
     });
-    const origin = 'http://127.0.0.1:' + await listen(proxy);
+    const origin = 'http://127.0.0.1:' + await listen(proxy, interactive ? demoPort : 0);
     cleanup.push(() => closeServer(proxy));
+    if (interactive) {
+      console.log('Before · EvaporateJS   ' + origin + before);
+      console.log('After  · Sublimate     ' + origin + after);
+      console.log('Open either URL and click Upload fixture. Press Ctrl+C to stop and remove local data.');
+      // Start a fresh pair of sessions and a clean bucket before the temporary credentials expire.
+      await pause(11 * 60 * 60 * 1000);
+      return;
+    }
     // Stock Evaporate signs hostname without a port. Chromium preserves Host while connecting to the ephemeral socket.
     const browser = await chromium.launch({headless: process.env.HEADED !== '1', args: ['--no-proxy-server',
       '--host-resolver-rules=MAP ' + new URL(s3Origin).hostname + ' 127.0.0.1:' + adapterPort]});
@@ -172,7 +215,10 @@ async function runProof() {
   }
 }
 
-runProof().catch(error => {
+async function main() {
+  do { await runProof(); } while (interactive);
+}
+main().catch(error => {
   // Storage errors can contain signed URLs or request details. Print only approved diagnostics.
   console.error(error instanceof ProofCheck ? error.message : 'Local proof stopped: ' + (error.code ?? error.name));
   process.exitCode = 1;
