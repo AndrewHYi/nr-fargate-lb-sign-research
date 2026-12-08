@@ -10,14 +10,17 @@ Each **Fixture bytes** tile previews the first 256 bytes of a part. Select it to
 
 ## Test another uploader
 
-**Demos 2 and 3 use the same signing fix.** Each task returns a complete presigned S3 URL with its own credentials and signature. When task B signs part 6, the browser uses B’s URL and S3 accepts the part.
+**Demos 2, 3 and 4 use the same signing fix.** Each task returns a complete presigned S3 URL with its own credentials and signature. When task B signs part 6, the browser uses B’s URL and S3 accepts the part.
 
 | Demo | What it demonstrates | How the browser sends the parts |
 | --- | --- | --- |
 | 2 · Sublimate | The signing fix lets the upload finish after the handoff that fails in Demo 1. | Requests up to five URLs at once, uploads up to five parts in parallel with XHR, and retries transient failures. |
 | 3 · Serial Fetch | A separately written uploader can use the same signing API and pass the same tests. | Requests one URL, uploads that part with native `fetch()`, and waits for S3 before requesting the next. Each part gets one attempt. |
+| 4 · Ferrumist | A Rust/WebAssembly dependency can drive the upload using the same signing API. | Rust requests URLs in pairs and sends each part with browser fetch. In the trace, task A signs parts 1–4 and B signs parts 5–6. |
 
-Open either uploader from the live session index or an app’s top navigation. Each registered implementation gets its own link and runs through successful upload and mid-upload cancellation in the shared proof. The passing case checks the downloaded file’s SHA-256. The cancellation case checks that storage has no completed object or open multipart upload for that key. [Add a module and demo](./docs/add-an-implementation.md)
+Open an uploader from the live session index or an app’s top navigation. Each registered implementation gets its own link and runs through successful upload and mid-upload cancellation in the shared proof. The passing case checks the downloaded file’s SHA-256. The cancellation case checks that storage has no completed object or open multipart upload for that key. [Add a module and demo](./docs/add-an-implementation.md)
+
+[Ferrumist package, Rust source and build instructions](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/packages/ferrumist)
 
 ## Recordings and S3 results
 
