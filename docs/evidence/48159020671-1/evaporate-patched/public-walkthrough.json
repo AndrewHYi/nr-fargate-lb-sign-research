@@ -1,0 +1,180 @@
+{
+  "provenance": {
+    "environment": "Public Fargate and Amazon S3",
+    "region": "us-east-2",
+    "observedAt": "2026-12-08T21:00:59Z",
+    "session": "47966240822-1",
+    "refreshRun": "48159020671-1",
+    "parent": "7414f50fb9fd6825e7ed989672c1ee62f20d54da",
+    "stockDemo": "49e31fb5c71e2083ce9d3888b6afaab359477215",
+    "patchedDemo": "882ba05e6625bf9c4f63c3ffe8d699a25408bd49",
+    "fork": "19b4d6cc6465c78ac4d0101b38cf7adcd0460bac",
+    "recordingSha256": "3edf3556eabbe5fc10c0a3352574f713acaab2ca88a0a54fb5848fdbd580a2bf"
+  },
+  "schema": 1,
+  "implementation": "evaporate-patched",
+  "passed": true,
+  "cross": {
+    "sourceSha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b",
+    "status": "failed",
+    "promise": "rejected",
+    "tile6": "Rejected",
+    "imageLinks": 0,
+    "configTask": "A",
+    "puts": [
+      {
+        "part": 1,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 2,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 3,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 4,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 5,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 6,
+        "status": 403,
+        "signer": "B",
+        "xhr": true,
+        "storageRequestIdPresent": true,
+        "code": "SignatureDoesNotMatch"
+      }
+    ],
+    "interrupted": [],
+    "apiAbortCount": 0,
+    "apiCompleteCount": 0,
+    "apiImageCount": 0,
+    "traceRows": 37,
+    "traceMatchesVisibleTable": true,
+    "sixthTrace": true,
+    "distinctPutIdentities": 1,
+    "configIdentityOnAllPuts": true
+  },
+  "success": {
+    "sourceSha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b",
+    "status": "complete",
+    "promise": "resolved",
+    "tile6": "Accepted",
+    "imageLinks": 1,
+    "configTask": "A",
+    "puts": [
+      {
+        "part": 1,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 2,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 3,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 4,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 5,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      },
+      {
+        "part": 6,
+        "status": 200,
+        "signer": "B",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      }
+    ],
+    "interrupted": [],
+    "apiAbortCount": 0,
+    "apiCompleteCount": 1,
+    "apiImageCount": 1,
+    "traceRows": 38,
+    "traceMatchesVisibleTable": true,
+    "sixthTrace": true,
+    "distinctPutIdentities": 2
+  },
+  "bundleSha256": "81438b538cd560547a29681c672f6a4fafc35b6e7d7b2f65a0d95c7407ef9598",
+  "image": {
+    "status": 200,
+    "dimensions": [
+      4096,
+      3071
+    ],
+    "bytes": 37748736,
+    "sha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b",
+    "directAnonymous": true,
+    "regional": true,
+    "storageRequestIdPresent": true,
+    "bmp": true,
+    "gets": 1
+  },
+  "cancel": {
+    "sourceSha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b",
+    "status": "cancelled",
+    "promise": "rejected",
+    "tile6": "Waiting",
+    "imageLinks": 0,
+    "configTask": "A",
+    "puts": [
+      {
+        "part": 1,
+        "status": 200,
+        "signer": "A",
+        "xhr": true,
+        "storageRequestIdPresent": true
+      }
+    ],
+    "interrupted": [
+      2
+    ],
+    "apiAbortCount": 1,
+    "apiCompleteCount": 0,
+    "apiImageCount": 0,
+    "traceRows": 22,
+    "traceMatchesVisibleTable": true,
+    "sixthTrace": false
+  }
+}

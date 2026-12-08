@@ -1,0 +1,42 @@
+{
+  "environment": "Local MinIO",
+  "storageRelease": "RELEASE.2025-09-07T16-13-09Z",
+  "run": "local-9237ebef1107035b",
+  "provenance": {
+    "parent": {
+      "commit": "4d66a442afabd9c8268716b002981d4c516fb98a",
+      "dirty": false
+    },
+    "evaporate": {
+      "commit": "49e31fb5c71e2083ce9d3888b6afaab359477215",
+      "dirty": false,
+      "browserBundleSha256": "34053f630f83ea481ef53044df85f3c569bd76494167bfd5de8f88606b159470"
+    },
+    "sublimate": {
+      "commit": "882ba05e6625bf9c4f63c3ffe8d699a25408bd49",
+      "dirty": false,
+      "browserBundleSha256": "309a843638670e50fc957f93ae6824594a764bea051ad25e8893ac89b7f08153"
+    },
+    "library": {
+      "commit": "e6782b503b842f99d9c0de0804e744e744e050f7",
+      "dirty": false
+    }
+  },
+  "distinctTemporarySessions": true,
+  "scenario": "cancel",
+  "outcome": "cancelled",
+  "uploadPromise": "rejected",
+  "parts": [
+    {
+      "partNumber": 1,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    }
+  ],
+  "implementation": "evaporate-patched",
+  "implementationSha256": "81438b538cd560547a29681c672f6a4fafc35b6e7d7b2f65a0d95c7407ef9598",
+  "abortHttpStatus": 200,
+  "completedObjects": 0,
+  "remainingMultipartUploads": 0
+}
