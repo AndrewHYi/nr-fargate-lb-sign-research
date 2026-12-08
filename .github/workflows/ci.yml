@@ -26,7 +26,7 @@ jobs:
         working-directory: demos/evaporate
       - run: npm ci && npm test && npm run build
         working-directory: demos/sublimate
-      - run: npx --no-install playwright install --with-deps chromium
+      - run: npx --no-install playwright install --with-deps chromium firefox
         working-directory: proof
       - name: Compare both uploaders with MinIO and two STS sessions
         run: node proof/compatible/run.mjs "$(proof/compatible/minio.sh)" "$RUNNER_TEMP/minio-evidence"
@@ -37,5 +37,8 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           compression-level: 0
+      - name: Click through both interactive demos in Chromium and Firefox
+        timeout-minutes: 3
+        run: node proof/compatible/check-interactive.mjs "$(proof/compatible/minio.sh)"
       - name: Verify the published comparison and its receipts
         run: node site/build.mjs "$RUNNER_TEMP/comparison"
