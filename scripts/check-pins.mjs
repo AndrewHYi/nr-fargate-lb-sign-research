@@ -32,4 +32,5 @@ function dependencyPin(name, repository) {
 
 assert.equal(dependencyPin('sublimate', 'sublimate'), git('-C', 'packages/sublimate', 'rev-parse', 'HEAD'));
 dependencyPin('@sublimate-demo/ferrumist', 'ferrumist');
+dependencyPin('evaporate-patched', 'EvaporateJS');
 console.log('Pinned demo checkouts and npm Git dependencies verified.');

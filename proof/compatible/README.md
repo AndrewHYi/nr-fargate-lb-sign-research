@@ -28,7 +28,7 @@ Keep the terminal running. Open the links it prints in Chrome, Firefox or a Chro
 
 1. [Before · EvaporateJS](http://127.0.0.1:4173/a/evaporate/?scenario=cross). Click **Upload test image**. Five parts succeed, then **Load balancer credential mismatch** shows task A's browser credentials, task B's signature, and MinIO's HTTP 403 `SignatureDoesNotMatch`.
 2. [After · Sublimate](http://127.0.0.1:4173/a/sublimate/?scenario=success). Click **Upload test image**. Task B's **Accepted PUTs** column shows part 6, progress reaches 100%, and the upload promise resolves.
-3. Choose [After · Serial Fetch](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=serial-fetch) or [After · Ferrumist](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=ferrumist) to repeat the handoff with a different browser uploader.
+3. Choose [After · Serial Fetch](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=serial-fetch), [After · Ferrumist](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=ferrumist), or [After · EvaporateJS Patched](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=evaporate-patched) to repeat the handoff with a different browser uploader.
 4. Open the uploaded-image link in the completed demo to inspect the test card served by MinIO. For the all-A control, return to Evaporate, choose **Stay on task A**, upload again and open its result. Failed and cancelled uploads have no result link.
 
 These URLs connect to the machine running the launcher. The browser connects directly to loopback and needs no flags. To use another port, run `DEMO_PORT=4174 ./proof/compatible/run.sh --interactive` and use the printed URLs. Press Ctrl+C to shut down the signers and remove temporary storage. For long sessions, the launcher resets its temporary storage and credentials every 11 hours.
@@ -42,7 +42,7 @@ results=$(mktemp -d)/recordings
 HEADED=1 ./proof/compatible/run.sh "$results"
 ```
 
-The runner clicks **Upload test image** in each scenario and **Cancel** in each cancellation case. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory. It writes one WebM and one JSON receipt for every case. With Serial Fetch and Ferrumist registered, the directory contains eight of each.
+The runner clicks **Upload test image** in each scenario and **Cancel** in each cancellation case. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory. It writes one WebM and one JSON receipt for every case. The four baseline cases plus two per registered implementation currently produce ten of each.
 
 Watch for **“cross verified: failed”** in the terminal. This is the expected outcome for stock Evaporate after MinIO rejects the sixth PUT. The full run succeeds when all four baseline scenarios and both scenarios for each registered candidate match their expected results.
 

@@ -6,6 +6,8 @@ Every registered uploader gets its own browser demo, fixture inspector, develope
 
 **After · Ferrumist** is a worked example of registering a packaged class. Its entry re-exports a separate npm dependency installed from GitHub at a full commit SHA. The demo manifest and lockfile record the dependency, so a clean checkout builds it with `npm ci`. The package embeds Rust-compiled Wasm in a single lazy-loaded browser module, so the existing receipt digest covers the JavaScript adapter and Wasm together. Rust requests signed URLs from the same backend in batches of two and uploads parts sequentially. [Ferrumist package and rebuild guide](https://github.com/AndrewHYi/ferrumist)
 
+**After · EvaporateJS Patched** shows how to test an upstream fork. The host installs the fork at a full Git SHA and adapts its native `create/add/cancel` interface to the demo. The same browser QA checks the fork’s XHR uploads, one signing request per part, and the shared handoff, cancellation and denial cases. [Fork](https://github.com/AndrewHYi/EvaporateJS/tree/fargate-presigned) · [Demo adapter](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/implementations/evaporate-patched)
+
 ## Start with a module
 
 Use a recursive checkout of this repository and Node 24. Make the change in the Sublimate demo submodule. From the parent root:
