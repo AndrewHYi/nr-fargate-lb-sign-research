@@ -101,7 +101,7 @@ Resources:
                   - !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/ops.apigateway.amazonaws.com/AWSServiceRoleForAPIGateway'
                 Condition: {StringEquals: {'iam:AWSServiceName': [ecs.amazonaws.com, elasticloadbalancing.amazonaws.com, ops.apigateway.amazonaws.com]}}
               - Effect: Allow
-                Action: [ec2:DescribeAvailabilityZones, ec2:DescribeInstances, ec2:DescribeInternetGateways, ec2:DescribeIpamPools, ec2:DescribeNetworkAcls, ec2:DescribeNetworkInterfaces, ec2:DescribeRouteTables, ec2:DescribeSecurityGroups, ec2:DescribeSecurityGroupRules, ec2:DescribeSubnets, ec2:DescribeVpnGateways, ec2:DescribeVpcAttribute, ec2:DescribeVpcEncryptionControls, ec2:DescribeVpcs]
+                Action: [ec2:DescribeAccountAttributes, ec2:DescribeAvailabilityZones, ec2:DescribeInstances, ec2:DescribeInternetGateways, ec2:DescribeIpamPools, ec2:DescribeNetworkAcls, ec2:DescribeNetworkInterfaces, ec2:DescribeRouteTables, ec2:DescribeSecurityGroups, ec2:DescribeSecurityGroupRules, ec2:DescribeSubnets, ec2:DescribeVpnGateways, ec2:DescribeVpcAttribute, ec2:DescribeVpcEncryptionControls, ec2:DescribeVpcs]
                 Resource: '*'
                 Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
               - Effect: Allow

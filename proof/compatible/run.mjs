@@ -103,17 +103,11 @@ async function runProof() {
     const sts = new STSClient(opts);
     cleanup.push(() => { client.destroy(); sts.destroy(); });
     await client.send(new CreateBucketCommand({Bucket: bucket}));
-    // MinIO reads multipart SHA-256 from a header. The AWS SDK hoists it into the signed query.
-    // Duplicate that value on the local storage hop. Preserve the signed Host, query and body byte-for-byte.
     const storageAdapter = createServer((incoming, outgoing) => {
       const headers = {...incoming.headers};
       // Evaporate signs the hostname alone. Restore that exact Host on the ordinary-browser loopback hop.
       if (interactive && headers.host === virtualHost + ':' + adapterPort) {
         headers.host = virtualHost;
-      }
-      if (incoming.method === 'PUT') {
-        const checksum = new URL(incoming.url, endpoint).searchParams.get('x-amz-checksum-sha256');
-        if (checksum && !headers['x-amz-checksum-sha256']) headers['x-amz-checksum-sha256'] = checksum;
       }
       forward(incoming, outgoing, storagePort, headers);
     });
@@ -211,7 +205,7 @@ async function runProof() {
       const active = await client.send(new ListMultipartUploadsCommand({Bucket: bucket}));
       check(!active.IsTruncated && !active.Uploads?.length, 'MinIO reported an orphaned multipart upload');
       const summary = {environment: 'Local MinIO', storageRelease: release,
-        checksumCompatibility: 'Signed query SHA-256 copied to the request header for MinIO', run, provenance,
+        run, provenance,
         distinctTemporarySessions: true, ...result, remainingMultipartUploads: 0};
       await writeFile(join(staged, scenario + '.json'), JSON.stringify(summary, null, 2) + '\n');
       await copyFile(videoPath, join(staged, scenario + '.webm'));
