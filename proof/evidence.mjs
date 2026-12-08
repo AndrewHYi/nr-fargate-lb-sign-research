@@ -1,6 +1,15 @@
 export const fixtureBytes = 36 * 1024 * 1024;
-// SHA-256 of fixtureBytes bytes, with byte at absolute offset i equal to i % 251.
-export const fixtureHash = '1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a';
+export const fixtureHash = '0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b';
+export const fixtureName = 'vapor-test-card.bmp';
+export const imageWidth = 4096, imageHeight = 3071;
+export const expectedImage = Object.freeze({httpStatus: 200, contentType: 'image/bmp', filename: fixtureName,
+  width: imageWidth, height: imageHeight, bytes: fixtureBytes, sha256: fixtureHash});
+// These published recordings predate the test-card image. Their receipts stay immutable.
+const binaryRuns = new Set(['47966240822-1', '48094063499-1', '48127626504-1',
+  'local-444560303a945ff8', 'local-ad3c225864b1b4eb']);
+export function fixtureHashForRun(run) {
+  return binaryRuns.has(run) ? '1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a' : fixtureHash;
+}
 export const scenarios = {control: 'evaporate', cross: 'evaporate', success: 'sublimate', cancel: 'sublimate'};
 
 export class ProofCheck extends Error {}
@@ -83,6 +92,12 @@ function exactFields(obj, fields) {
     Object.keys(obj).sort().join('|') === fields.sort().join('|'), 'summary has unexpected fields');
 }
 
+export function validateImageReceipt(image) {
+  exactFields(image, Object.keys(expectedImage));
+  check(Object.entries(expectedImage).every(([key, value]) => image[key] === value),
+    'signed GET did not deliver the fixture image');
+}
+
 // Apply the same public schema before export and import. No public field accepts a URL,
 // free-form error message, cookie, authorization header or AWS credential identifier.
 export function validateSummary(data, run, scenario, validateParts = validateCase) {
@@ -91,6 +106,8 @@ export function validateSummary(data, run, scenario, validateParts = validateCas
   const finished = scenario === 'control' || scenario === 'success';
   if (legacy) fields.push('configurationTask');
   if (finished) fields.push('downloadedBytes', 'downloadedSha256', 'fixtureSha256');
+  const expectedHash = fixtureHashForRun(run);
+  if (finished && expectedHash === fixtureHash) fields.push('image');
   if (scenario === 'success') fields.push('completionHttpStatus');
   if (!finished) fields.push('completedObjects', 'remainingMultipartUploads');
   if (scenario === 'cancel') fields.push('abortHttpStatus');
@@ -103,8 +120,11 @@ export function validateSummary(data, run, scenario, validateParts = validateCas
   const outcomes = {control: 'complete', cross: 'failed', success: 'complete', cancel: 'cancelled'};
   check(data.outcome === outcomes[scenario] && data.uploadPromise === (finished ? 'resolved' : 'rejected'), 'invalid upload outcome');
   if (legacy) check(data.configurationTask === 'A', 'invalid configuration task');
-  if (finished) check(data.downloadedBytes === fixtureBytes && data.downloadedSha256 === fixtureHash &&
-    data.fixtureSha256 === fixtureHash, 'incorrect fixture digest or size');
+  if (finished) {
+    check(data.downloadedBytes === fixtureBytes && data.downloadedSha256 === expectedHash &&
+      data.fixtureSha256 === expectedHash, 'incorrect fixture digest or size');
+    if (expectedHash === fixtureHash) validateImageReceipt(data.image);
+  }
   if (scenario === 'success') check(data.completionHttpStatus === 200, 'expected backend completion success');
   if (!finished) check(data.completedObjects === 0 && data.remainingMultipartUploads === 0,
     'failed or cancelled upload has outstanding work');

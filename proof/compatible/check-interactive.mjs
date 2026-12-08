@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {chromium, firefox} from 'playwright';
 import {checkUploads} from '../check-uploads.mjs';
 import {readCatalog} from '../matrix.mjs';
+import {checkImageFailures} from '../image-link.browser.mjs';
 
 const binary = process.argv[2];
 assert.ok(binary, 'Pass the verified MinIO binary');
@@ -32,3 +33,4 @@ try {
   supervisor.kill('SIGTERM');
   await stopped;
 }
+await checkImageFailures(chromium);

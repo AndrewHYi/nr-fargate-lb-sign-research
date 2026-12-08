@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fixtureBytes, fixtureHash, scenarios, validateCase, validateSummary } from '../proof/evidence.mjs';
+import { fixtureBytes, fixtureHash, fixtureHashForRun, scenarios, validateCase, validateImageReceipt, validateSummary } from '../proof/evidence.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = process.argv[2];
@@ -32,8 +32,9 @@ function validateMinio(report, scenario) {
   validateCase(scenario, report.parts);
   if (['success', 'control'].includes(scenario)) {
     assert.equal(report.outcome, 'complete');
-    assert.equal(report.downloadedSha256, fixtureHash);
+    assert.equal(report.downloadedSha256, fixtureHashForRun(report.run));
     assert.equal(report.downloadedBytes, fixtureBytes);
+    if (report.downloadedSha256 === fixtureHash) validateImageReceipt(report.image);
   } else {
     assert.equal(report.uploadPromise, 'rejected');
     assert.equal(report.completedObjects, 0);

@@ -1,12 +1,14 @@
 # Multipart signing on Fargate
 
-**[Run the live demos](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** · [EvaporateJS demo source](https://github.com/AndrewHYi/evaporate-fargate-demo) · [Sublimate demo source](https://github.com/AndrewHYi/sublimate-fargate-demo) · [Sublimate browser library](https://github.com/AndrewHYi/sublimate) · [Add an implementation](./docs/add-an-implementation.md)
+**[Run the live demos](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** · [EvaporateJS demo source](https://github.com/AndrewHYi/evaporate-fargate-demo) · [Sublimate demo source](https://github.com/AndrewHYi/sublimate-fargate-demo) · [Sublimate browser library](https://github.com/AndrewHYi/sublimate) · [Ferrumist Rust/Wasm library](https://github.com/AndrewHYi/ferrumist) · [Add an implementation](./docs/add-an-implementation.md)
 
 ## Try the signer handoff
 
-The live session page lists the public AWS demos and their closing time. Open **Before · EvaporateJS**, select **Part 6**, and click **Upload fixture**. Then use **After · Sublimate** in the top navigation to repeat the upload. Both send the same 36 MiB file to Amazon S3 in Ohio. An internal load balancer routes signing requests for parts 1–5 to Fargate task A and part 6 to task B. The tasks share an IAM role and receive distinct temporary credentials.
+The live session page lists the public AWS demos and their closing time. Open **Before · EvaporateJS**, select **Part 6**, and click **Upload test image**. Then use **After · Sublimate** in the top navigation to repeat the upload. Both send the same 36 MiB bitmap with six numbered color bands to Amazon S3 in Ohio. An internal load balancer routes signing requests for parts 1–5 to Fargate task A and part 6 to task B. The tasks share an IAM role and receive distinct temporary credentials.
 
-Each **Fixture bytes** tile previews the first 256 bytes of a part. Select it to see the file offset and hex sample. **Developer trace** shows the signer’s response followed by S3’s response. Expand **Request ID** on a signing response to match it to a Fargate log, or filter the browser console for `[upload trace]`. [CloudWatch walkthrough](./docs/deployment.md#trace-a-demo-request)
+After a successful upload, click **Open uploaded image in S3**. You can share that direct, read-only S3 link or open it in a private browser window without an AWS account. It works for up to 15 minutes. Failed and cancelled uploads leave no image link.
+
+Each byte-inspector tile previews the first 256 bytes of a part. Select it to see the file offset and hex sample. **Developer trace** shows the signer’s response followed by S3’s response. Expand **Request ID** on a signing response to match it to a Fargate log, or filter the browser console for `[upload trace]`. [CloudWatch walkthrough](./docs/deployment.md#trace-a-demo-request)
 
 ## Test another uploader
 
@@ -20,7 +22,7 @@ Each **Fixture bytes** tile previews the first 256 bytes of a part. Select it to
 
 Open an uploader from the live session index or an app’s top navigation. Each registered implementation gets its own link and runs through successful upload and mid-upload cancellation in the shared proof. The passing case checks the downloaded file’s SHA-256. The cancellation case checks that storage has no completed object or open multipart upload for that key. [Add a module and demo](./docs/add-an-implementation.md)
 
-[Ferrumist package, Rust source and build instructions](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/packages/ferrumist)
+Ferrumist is an independent npm dependency installed from its public Git repository at a full commit SHA. Its own CI compiles the Wasm, compares the distributed bytes, and tests the package in Chromium and Firefox. The demo repository pins the dependency. The parent repository deploys the demos to Fargate and runs the S3 comparison. [Ferrumist source and install guide](https://github.com/AndrewHYi/ferrumist) · [Ferrumist package CI](https://github.com/AndrewHYi/ferrumist/actions/workflows/ci.yml) · [Demo dependency pin](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/package.json) · [Fargate deployment and proof](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/workflows/proof.yml)
 
 ## Recordings and S3 results
 

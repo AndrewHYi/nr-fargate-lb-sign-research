@@ -1,6 +1,6 @@
 # Reproduce the signing handoff on your machine
 
-Test uploaders with the same generated 36 MiB file. In the two baseline handoff cases, A signs parts 1–5 and B signs part 6. Other implementations can request parts in different batches. The question is what storage does with the sixth PUT. Chromium, the two signing tasks and MinIO all run locally. AWS credentials and an AWS deployment are unnecessary.
+Test uploaders with the same 36 MiB bitmap. Its six numbered color bands correspond to the six upload parts. In the two baseline handoff cases, A signs parts 1–5 and B signs part 6. Other implementations can request parts in different batches. The question is what storage does with the sixth PUT. Chromium, the two signing tasks and MinIO all run locally. AWS credentials and an AWS deployment are unnecessary.
 
 ## 1. Clone the experiment
 
@@ -24,11 +24,11 @@ From the recursive checkout, start the two Node signers and local MinIO:
 
 Registered implementations appear in the app navigation and the launcher output. Their success and cancellation receipts are written under `experiments/<id>/` in recording mode. [Add a module and demo](../../docs/add-an-implementation.md)
 
-Keep the terminal running. Open the links it prints in Chrome, Firefox or a Chromium-based browser. Each click on **Upload fixture** creates a fresh upload.
+Keep the terminal running. Open the links it prints in Chrome, Firefox or a Chromium-based browser. The source preview shows `vapor-test-card.bmp` before uploading. Each click on **Upload test image** creates a fresh upload.
 
-1. [Before · EvaporateJS](http://127.0.0.1:4173/a/evaporate/?scenario=cross). Click **Upload fixture**. Five parts succeed, then **Load balancer credential mismatch** shows task A's browser credentials, task B's signature, and MinIO's HTTP 403 `SignatureDoesNotMatch`.
-2. [After · Sublimate](http://127.0.0.1:4173/a/sublimate/?scenario=success). Click **Upload fixture**. Task B's **Accepted PUTs** column shows part 6, progress reaches 100%, and the upload promise resolves.
-3. For the control, return to Evaporate, choose **Stay on task A**, and upload again. MinIO accepts all six parts.
+1. [Before · EvaporateJS](http://127.0.0.1:4173/a/evaporate/?scenario=cross). Click **Upload test image**. Five parts succeed, then **Load balancer credential mismatch** shows task A's browser credentials, task B's signature, and MinIO's HTTP 403 `SignatureDoesNotMatch`.
+2. [After · Sublimate](http://127.0.0.1:4173/a/sublimate/?scenario=success). Click **Upload test image**. Task B's **Accepted PUTs** column shows part 6, progress reaches 100%, and the upload promise resolves.
+3. Open the uploaded-image link in the completed demo to inspect the test card served by MinIO. For the all-A control, return to Evaporate, choose **Stay on task A**, upload again and open its result. Failed and cancelled uploads have no result link.
 
 These URLs connect to the machine running the launcher. The browser connects directly to loopback and needs no flags. To use another port, run `DEMO_PORT=4174 ./proof/compatible/run.sh --interactive` and use the printed URLs. Press Ctrl+C to shut down the signers and remove temporary storage. For long sessions, the launcher resets its temporary storage and credentials every 11 hours.
 
@@ -39,7 +39,7 @@ results=$(mktemp -d)/recordings
 HEADED=1 ./proof/compatible/run.sh "$results"
 ```
 
-The runner clicks **Upload fixture** in each scenario and **Cancel** in each cancellation case. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory. It writes one WebM and one JSON receipt for every case. With Serial Fetch and Ferrumist registered, the directory contains eight of each.
+The runner clicks **Upload test image** in each scenario and **Cancel** in each cancellation case. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory. It writes one WebM and one JSON receipt for every case. With Serial Fetch and Ferrumist registered, the directory contains eight of each.
 
 Watch for **“cross verified: failed”** in the terminal. This is the expected outcome for stock Evaporate after MinIO rejects the sixth PUT. The full run succeeds when all four baseline scenarios and both scenarios for each registered candidate match their expected results.
 
@@ -51,7 +51,7 @@ Open the JSON receipts in a text editor or use `jq` to read the exact responses:
 
 ```sh
 jq '.scenario, (.parts[] | select(.partNumber == 6))' "$results/cross.json" "$results/success.json"
-jq '{downloadedBytes, downloadedSha256, fixtureSha256}' "$results/success.json"
+jq '{downloadedBytes, downloadedSha256, fixtureSha256, image}' "$results/success.json"
 jq '{uploadPromise, abortHttpStatus, completedObjects, remainingMultipartUploads}' "$results/cancel.json"
 ```
 
@@ -76,6 +76,6 @@ The app reverse proxy dispatches HTTP requests to two independent Node processes
 
 Sublimate sends the signed SHA-256 header on each part directly from the browser. MinIO verifies the part signatures and checksums. Stock Evaporate signs the virtual hostname without a port. During recording, Chromium maps that hostname to the adapter socket. In interactive mode a regular browser sends the virtual hostname with the adapter port. The adapter removes that local port from the stock Host header before forwarding the request to MinIO. In both modes MinIO receives the hostname Evaporate signed.
 
-The runner downloads and hashes both completed objects independently using the S3 API. The fixture contains 37,748,736 bytes with SHA-256 `1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a`. The runner removes the temporary bucket, disk data and test processes on exit. The MinIO binary stays in the user's cache and its release SHA-256 is rechecked on each run. [Upstream release and binary digests](https://github.com/minio/minio/releases/tag/RELEASE.2025-09-07T16-13-09Z) · [MinIO STS AssumeRole](https://github.com/minio/minio/blob/RELEASE.2025-09-07T16-13-09Z/docs/sts/assume-role.md).
+For every completed upload, the runner downloads the object independently through the S3 API. A fresh browser reads the displayed signed link without session cookies, verifies the inline filename and MIME type, and decodes and hashes those same bytes. The image receipt records the resulting 4,096 × 3,071 dimensions and the SHA-256 `0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b` for 37,748,736 bytes. The signed URL stays in memory. The runner removes the temporary bucket, disk data and test processes on exit. The MinIO binary stays in the user's cache and its release SHA-256 is rechecked on each run. [Upstream release and binary digests](https://github.com/minio/minio/releases/tag/RELEASE.2025-09-07T16-13-09Z) · [MinIO STS AssumeRole](https://github.com/minio/minio/blob/RELEASE.2025-09-07T16-13-09Z/docs/sts/assume-role.md).
 
 These recordings establish the behavior of the published libraries against a local S3-compatible verifier. The commercial AWS workflow exercises the deployed ALB, Fargate role credentials and Amazon S3. [AWS proof deployment](../../docs/deployment.md).
