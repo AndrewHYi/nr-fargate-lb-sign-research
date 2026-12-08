@@ -58,7 +58,7 @@ The command sets all five Actions repository variables. You can check the variab
 
 The deployment creates a VPC, internal ALB, ECR repository, ECS services, log groups and private S3 bucket. Public sessions also use API Gateway, an EventBridge rule and a shutdown Lambda. [Stack resources](../infra/proof.yaml) · [Proof commands](../infra/run-proof.sh) · [Cleanup commands](../infra/cleanup.sh)
 
-To retire the sandbox connection permanently, clean up all proof stacks first. Delete the `SublimateProofGitHubAccess` stack, empty the private bucket identified by the `TemplateBucket` output of `SublimateProofControls`, delete that controls stack, and remove the five repository variables. The account owns the shared GitHub OIDC provider and service-linked roles.
+Every object in the unversioned proof bucket becomes eligible for expiration after one day. The same bucket-wide rule aborts incomplete multipart uploads after one day. S3 rounds day-based deadlines to midnight UTC and processes lifecycle work asynchronously. Session cleanup explicitly removes uploads, objects and the bucket. The separate bootstrap bucket holds approved templates while the sandbox connection is in use. [S3 lifecycle timing](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html) · [Permanent project retirement](retirement.md)
 
 ## Run the proof
 
@@ -112,7 +112,13 @@ Alternatively, use AWS CLI v2 and jq with an authorized session for the same san
 AWS_REGION=us-east-2 infra/cleanup.sh 123456789-1
 ```
 
-The script verifies the stack tags and run parameter, stops the runner and services, aborts open uploads in its run prefix, deletes fixture and evidence keys and waits for stack deletion. The ECR repository deletes its own images with the stack. Repeating the command after deletion succeeds. A missing stack in a different region will also report absent, so check the original workflow's region. If cleanup reports a CloudFormation operation in progress, wait for that operation and rerun the same command.
+The script verifies the stack tags and run parameter, stops the runner and services, aborts open uploads under both run-specific prefixes and deletes their keys. Before initiating deletion it checks the whole bucket for zero objects and zero open uploads. The ECR repository deletes its images with the stack. The cleanup job records the bucket check and confirms `DELETE_COMPLETE` against the saved stack ID and physical bucket in its GitHub step summary. If it joins a deletion already in progress, it verifies the archived resource statuses. A retry after deletion reports that the stack name is absent. If cleanup reports a CloudFormation operation in progress, wait for that operation and retry.
+
+An operator can verify a completed deletion independently within CloudFormation's 90-day history. Use the original account and region. The check requires the run's historical stack ID, every listed resource in `DELETE_COMPLETE`, and zero owned buckets with that run's bucket prefix. For a public session also check the live index has released that run and follow the guard disarm step below. [CloudFormation resource history](https://docs.aws.amazon.com/cli/latest/reference/cloudformation/list-stack-resources.html)
+
+```sh
+AWS_PROFILE=sublimate-sandbox AWS_REGION=us-east-2 infra/verify-cleanup.sh 123456789-1
+```
 
 ## Shut down a public session on a budget alert
 
@@ -135,4 +141,4 @@ After the proof stack retires, release its binding and preserve the budget notif
 infra/budget-guard.sh disarm ORIGINAL_RUN_ID-ATTEMPT
 ```
 
-Deleting the proof function removes its invocation policy. The separate `SublimateProofBudgetGuard` stack retains the old SNS subscription until an operator disarms it. To retire the guard permanently, remove its USD 15 SNS notification from the budget, then delete the guard stack. The existing email alerts remain on their original thresholds.
+Deleting the proof function removes its invocation policy. The separate `SublimateProofBudgetGuard` stack keeps the old SNS subscription until disarmed. Disarm refuses to remove the binding while the proof stack exists. Verify the guard stack's `ProofRun` parameter is empty and the dedicated topic has zero subscriptions. Its USD 15 AWS Budgets subscriber stays connected for the next session. If cleanup left a binding behind, the next `arm` can release it after confirming the previous run's `DELETE_COMPLETE` record and validating the new session and budget. [Permanent project retirement](retirement.md)
