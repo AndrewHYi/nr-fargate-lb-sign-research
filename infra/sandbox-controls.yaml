@@ -101,7 +101,7 @@ Resources:
                   - !Sub 'arn:aws:iam::${AWS::AccountId}:role/aws-service-role/ops.apigateway.amazonaws.com/AWSServiceRoleForAPIGateway'
                 Condition: {StringEquals: {'iam:AWSServiceName': [ecs.amazonaws.com, elasticloadbalancing.amazonaws.com, ops.apigateway.amazonaws.com]}}
               - Effect: Allow
-                Action: [ec2:DescribeAvailabilityZones, ec2:DescribeInstances, ec2:DescribeInternetGateways, ec2:DescribeIpamPools, ec2:DescribeNetworkAcls, ec2:DescribeNetworkInterfaces, ec2:DescribeRouteTables, ec2:DescribeSecurityGroups, ec2:DescribeSecurityGroupRules, ec2:DescribeSubnets, ec2:DescribeVpcAttribute, ec2:DescribeVpcEncryptionControls, ec2:DescribeVpcs]
+                Action: [ec2:DescribeAvailabilityZones, ec2:DescribeInstances, ec2:DescribeInternetGateways, ec2:DescribeIpamPools, ec2:DescribeNetworkAcls, ec2:DescribeNetworkInterfaces, ec2:DescribeRouteTables, ec2:DescribeSecurityGroups, ec2:DescribeSecurityGroupRules, ec2:DescribeSubnets, ec2:DescribeVpnGateways, ec2:DescribeVpcAttribute, ec2:DescribeVpcEncryptionControls, ec2:DescribeVpcs]
                 Resource: '*'
                 Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
               - Effect: Allow
@@ -158,14 +158,14 @@ Resources:
                 Action: [events:PutRule, events:DeleteRule, events:DescribeRule, events:PutTargets, events:RemoveTargets, events:ListTargetsByRule, events:ListTagsForResource, events:TagResource, events:UntagResource]
                 Resource: !Sub 'arn:aws:events:${AWS::Region}:${AWS::AccountId}:rule/sp-*-expiry'
               - Effect: Allow
-                Action: [lambda:CreateFunction, lambda:GetFunction, lambda:UpdateFunctionCode, lambda:UpdateFunctionConfiguration, lambda:DeleteFunction, lambda:GetFunctionCodeSigningConfig, lambda:GetFunctionRecursionConfig, lambda:GetRuntimeManagementConfig, lambda:ListTags, lambda:TagResource, lambda:UntagResource, lambda:GetPolicy, lambda:AddPermission, lambda:RemovePermission]
+                Action: [lambda:CreateFunction, lambda:GetFunction, lambda:UpdateFunctionCode, lambda:UpdateFunctionConfiguration, lambda:DeleteFunction, lambda:GetFunctionCodeSigningConfig, lambda:GetFunctionRecursionConfig, lambda:GetFunctionScalingConfig, lambda:GetRuntimeManagementConfig, lambda:ListTags, lambda:TagResource, lambda:UntagResource, lambda:GetPolicy, lambda:AddPermission, lambda:RemovePermission]
                 Resource: !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:sp-*-expiry'
               - Effect: Allow
                 Action: s3:CreateBucket
                 Resource: 'arn:aws:s3:::sublimate-proof-*-bucket-*'
                 Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}
               - Effect: Allow
-                Action: [s3:GetAccelerateConfiguration, s3:GetAnalyticsConfiguration, s3:GetBucketAbac, s3:GetBucketAcl, s3:GetBucketCORS, s3:GetBucketLocation, s3:GetBucketLogging, s3:GetBucketNotification, s3:GetBucketObjectLockConfiguration, s3:GetBucketOwnershipControls, s3:GetBucketPolicy, s3:GetBucketPublicAccessBlock, s3:GetBucketTagging, s3:GetBucketVersioning, s3:GetBucketWebsite, s3:GetEncryptionConfiguration, s3:GetIntelligentTieringConfiguration, s3:GetInventoryConfiguration, s3:GetLifecycleConfiguration, s3:GetMetricsConfiguration, s3:GetReplicationConfiguration, s3:ListBucket, s3:ListTagsForResource, s3:TagResource, s3:UntagResource, s3:PutBucketTagging, s3:PutBucketCORS, s3:PutBucketPublicAccessBlock, s3:PutBucketOwnershipControls, s3:PutEncryptionConfiguration, s3:PutLifecycleConfiguration, s3:PutBucketPolicy, s3:DeleteBucketPolicy, s3:DeleteBucket]
+                Action: [s3:GetAccelerateConfiguration, s3:GetAnalyticsConfiguration, s3:GetBucketAbac, s3:GetBucketAcl, s3:GetBucketCORS, s3:GetBucketDefaultStorageClass, s3:GetBucketMetadataTableConfiguration, s3:GetBucketLocation, s3:GetBucketLogging, s3:GetBucketNotification, s3:GetBucketObjectLockConfiguration, s3:GetBucketOwnershipControls, s3:GetBucketPolicy, s3:GetBucketPublicAccessBlock, s3:GetBucketTagging, s3:GetBucketVersioning, s3:GetBucketWebsite, s3:GetEncryptionConfiguration, s3:GetIntelligentTieringConfiguration, s3:GetInventoryConfiguration, s3:GetLifecycleConfiguration, s3:GetMetricsConfiguration, s3:GetReplicationConfiguration, s3:ListBucket, s3:ListTagsForResource, s3:TagResource, s3:UntagResource, s3:PutBucketTagging, s3:PutBucketCORS, s3:PutBucketPublicAccessBlock, s3:PutBucketOwnershipControls, s3:PutEncryptionConfiguration, s3:PutLifecycleConfiguration, s3:PutBucketPolicy, s3:DeleteBucketPolicy, s3:DeleteBucket]
                 Resource: 'arn:aws:s3:::sublimate-proof-*-bucket-*'
                 Condition: {StringEquals: {'s3:ResourceAccount': !Ref 'AWS::AccountId'}}
   Workflow:

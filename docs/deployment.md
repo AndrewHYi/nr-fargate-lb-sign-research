@@ -22,46 +22,27 @@ The public mode adds an HTTP API, a VPC link, and an ingress rule scoped to that
 
 Use a dedicated sandbox account and a region with two available AZs, Fargate and application load balancers. The stack uses a VPC, two public subnets for outbound connectivity, an **internal** ALB, ECR, private S3 storage, CloudWatch Logs and three Fargate tasks. Budget for these resources and public IPv4 addresses until cleanup finishes.
 
-The research repository uses `us-east-2` and the role name `SublimateProofGitHubActions`. An account administrator with AWS CLI, jq, GitHub CLI and repository administration access can connect an approved sandbox deployment policy in one command.
+The research repository uses `us-east-2`. From a trusted checkout of the parent repository, an account administrator with AWS CLI, jq and GitHub repository administration access can approve the template and connect the sandbox.
 
 ```sh
-AWS_PROFILE=sandbox infra/connect-sandbox.sh "$DEPLOYMENT_POLICY_ARN"
+AWS_PROFILE=sublimate-sandbox AWS_REGION=us-east-2 infra/approve-proof-template.sh
 ```
 
-Use the ARN of a customer-managed policy in that sandbox. Its required services and operations are listed below. The helper reuses the account's GitHub OIDC provider or creates it, deploys the named role, and sets the two GitHub variables from the verified stack output. To remove the role, delete the `SublimateProofGitHubAccess` stack. The account's shared OIDC provider has a separate lifecycle. [Role template](../infra/sandbox-role.yaml)
+The command checks the repository’s immutable GitHub OIDC subject, installs the scoped IAM policies, uploads a private copy of `infra/proof.yaml` under its SHA-256 digest, and connects the GitHub Actions role. Run it again after reviewing a change to the deployment template. GitHub can deploy the approved bytes using the CloudFormation execution role. The permissions boundary limits the generated ECS and shutdown roles. [Bootstrap template](../infra/sandbox-controls.yaml) · [GitHub OIDC trust](../infra/sandbox-role.yaml)
 
-For an already provisioned sandbox role, set the two repository variables below. Its trust policy must identify the GitHub issuer, the STS audience and this repository's default branch. Substitute the sandbox account ID.
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Principal": {"Federated": "arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com"},
-    "Action": "sts:AssumeRoleWithWebIdentity",
-    "Condition": {
-      "StringEquals": {
-        "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub": "repo:AndrewHYi@3378171/nr-fargate-lb-sign-research@1487620215:ref:refs/heads/main"
-      }
-    }
-  }]
-}
-```
-
-The subject above matches the immutable owner and repository IDs returned by GitHub for this repository.
-
-The deployment role needs CloudFormation change-set, deployment, resource inspection and deletion permissions for `sublimate-proof-*` stacks. CloudFormation uses that role to manage the resources declared by the template, including networking, load balancing, ECS, ECR, CloudWatch Logs, IAM task/execution roles and S3. Allow creation and removal of their policies and tags, and `iam:PassRole` to ECS tasks for the stack roles. Precreate the ECS and Elastic Load Balancing service-linked roles or grant permission to create those two service-linked roles. For public sessions also allow management of the stack’s API Gateway HTTP API, routes, stage, integration and VPC link, plus its API Gateway VPC-link service-linked role if it does not already exist. The AWS timer uses an EventBridge scheduled rule, Lambda function, invocation permission, log group and scoped execution role. The publish job needs `events:ListTargetsByRule`, `events:PutRule` and `events:DescribeRule` on the run’s expiry rule. The workflow also logs in to ECR and pushes images, launches and monitors the proof task, downloads the evidence, and stops services, aborts incomplete uploads and empties the stack-owned S3 paths during cleanup. Use the stack's resource list and the two scripts as the operation inventory when scoping a sandbox policy. [Stack resources](../infra/proof.yaml) · [Proof commands](../infra/run-proof.sh) · [Cleanup commands](../infra/cleanup.sh) · [AWS OIDC setup](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
-
-Set these **Actions repository variables** in the parent repository:
+The command sets all five Actions repository variables. You can check the variable names in **Settings → Secrets and variables → Actions → Variables**.
 
 | Variable | Value |
 | --- | --- |
-| `AWS_PROOF_ROLE_ARN` | ARN of the provisioned sandbox role |
-| `AWS_PROOF_REGION` | Commercial region, for example `us-east-2` |
-| `AWS_PROOF_TASK_BOUNDARY_ARN` | Optional account-owned permissions boundary for the generated ECS roles and public shutdown Lambda role. Set this when the deployment policy requires it for `iam:CreateRole`. |
+| `AWS_PROOF_REGION` | Commercial AWS region |
+| `AWS_PROOF_ROLE_ARN` | GitHub Actions OIDC role |
+| `AWS_PROOF_CFN_ROLE_ARN` | CloudFormation execution role |
+| `AWS_PROOF_TASK_BOUNDARY_ARN` | Permissions boundary for the generated roles |
+| `AWS_PROOF_TEMPLATE_URL` | Private S3 URL of the approved CloudFormation template |
 
-When using the approved-template deployment path, also set `AWS_PROOF_TEMPLATE_URL` to the approved S3 CloudFormation template URL and `AWS_PROOF_CFN_ROLE_ARN` to its CloudFormation execution role. The template must include the public shutdown rule and function.
+The deployment creates a VPC, internal ALB, ECR repository, ECS services, log groups and private S3 bucket. Public sessions also use API Gateway, an EventBridge rule and a shutdown Lambda. [Stack resources](../infra/proof.yaml) · [Proof commands](../infra/run-proof.sh) · [Cleanup commands](../infra/cleanup.sh)
+
+To retire the sandbox connection permanently, clean up all proof stacks first. Delete the `SublimateProofGitHubAccess` stack, empty the private bucket identified by the `TemplateBucket` output of `SublimateProofControls`, delete that controls stack, and remove the five repository variables. The account owns the shared GitHub OIDC provider and service-linked roles.
 
 ## Run the proof
 
