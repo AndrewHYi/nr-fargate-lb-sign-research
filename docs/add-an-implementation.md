@@ -62,7 +62,7 @@ out=$(mktemp -d)
 ls "$out/evidence/experiments/team-uploader"
 ```
 
-The protected parent `verify` job runs the same gate on the pinned revision. Link the successful CI run and the candidate’s `success.json`, `cancel.json` and matching WebMs in its artifact. Each receipt identifies the selected module and bundle SHA-256. After merge, supply the runnable Fargate demo URL and a successful **Commercial AWS proof → public_check** run for that ID and revision. A registered demo with only local results has **Fargate QA pending**.
+The protected parent `verify` job runs the same gate on the pinned revision. The job log records the production audit and the Chromium case named `<id> denied`. Link the successful CI run and the candidate’s `success.json`, `cancel.json` and matching WebMs in its artifact. Each receipt identifies the selected module and bundle SHA-256. After merge, supply the runnable Fargate demo URL and a successful **Commercial AWS proof → public_check** run for that ID and revision. A registered demo with only local results has **Fargate QA pending**.
 
 ## Run the demo and inspect receipts
 
