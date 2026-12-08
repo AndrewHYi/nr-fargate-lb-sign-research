@@ -1,0 +1,58 @@
+{
+  "environment": "commercial AWS",
+  "region": "us-east-2",
+  "run": "48127626504-1",
+  "revisions": {
+    "parent": "18f8a4466763ff9ab4b60dcd454da680d0b70046",
+    "evaporate": "5e711e2a501af944fcfdbc68d6279b0185bd1ce7",
+    "sublimate": "b26bb59b7dff56a444058a0564659916bfb4f737",
+    "library": "e6782b503b842f99d9c0de0804e744e744e050f7"
+  },
+  "scenario": "success",
+  "outcome": "complete",
+  "uploadPromise": "resolved",
+  "parts": [
+    {
+      "partNumber": 1,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 2,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 3,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 4,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 5,
+      "signerTask": "B",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    },
+    {
+      "partNumber": 6,
+      "signerTask": "B",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    }
+  ],
+  "implementation": "ferrumist",
+  "implementationSha256": "49bf0955a7938038d63436945fe5fbd92f0eb248dd231d9e79a61a18a4360950",
+  "completionHttpStatus": 200,
+  "downloadedBytes": 37748736,
+  "downloadedSha256": "1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a",
+  "fixtureSha256": "1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a"
+}
