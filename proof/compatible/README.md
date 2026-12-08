@@ -39,7 +39,7 @@ results=$(mktemp -d)/recordings
 HEADED=1 ./proof/compatible/run.sh "$results"
 ```
 
-The runner clicks **Upload fixture** in each scenario and **Cancel** in each cancellation case. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory. It writes one WebM and one JSON receipt for every case. With Serial Fetch registered, the directory contains six of each.
+The runner clicks **Upload fixture** in each scenario and **Cancel** in each cancellation case. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory. It writes one WebM and one JSON receipt for every case. With Serial Fetch and Ferrumist registered, the directory contains eight of each.
 
 Watch for **“cross verified: failed”** in the terminal. This is the expected outcome for stock Evaporate after MinIO rejects the sixth PUT. The full run succeeds when all four baseline scenarios and both scenarios for each registered candidate match their expected results.
 

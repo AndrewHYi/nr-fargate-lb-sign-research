@@ -4,6 +4,8 @@ Every registered uploader gets its own browser demo, fixture inspector, develope
 
 Demo 3 (Serial Fetch) shows what changes when you supply your own uploader. It uses the same signing API, Fargate tasks, and fixture as Demo 2. Sublimate batches URL requests, uploads up to five parts concurrently with XHR, and retries transient failures. Serial Fetch requests and uploads one part at a time with native `fetch()`, making one attempt per part. The harness tests the same successful handoff and cancellation for both.
 
+Demo 4 (Ferrumist) is a worked example of registering a packaged class. Its entry re-exports a local npm dependency. The package embeds Rust-compiled Wasm in a single lazy-loaded browser module, so the existing receipt digest covers the JavaScript adapter and Wasm together. Rust requests signed URLs from the same backend in batches of two and uploads parts sequentially. [Ferrumist package and rebuild guide](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/packages/ferrumist)
+
 ## Start with a module
 
 Use a recursive checkout of this repository and Node 24. Make the change in the Sublimate demo submodule. From the parent root:
