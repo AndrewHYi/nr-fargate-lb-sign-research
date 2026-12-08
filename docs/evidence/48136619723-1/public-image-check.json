@@ -1,0 +1,91 @@
+{
+  "sources": [
+    {
+      "demo": "EvaporateJS",
+      "caption": "vapor-test-card.bmp\n4096 × 3071 pixels · 36.0 MiB · six parts",
+      "width": 4096,
+      "height": 3071,
+      "bytes": 37748736,
+      "contentType": "image/bmp",
+      "sha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b"
+    },
+    {
+      "demo": "Sublimate",
+      "caption": "Source image\nvapor-test-card.bmp\n4096 × 3071 · 36 MiB · six parts",
+      "width": 4096,
+      "height": 3071,
+      "bytes": 37748736,
+      "contentType": "image/bmp",
+      "sha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b"
+    },
+    {
+      "demo": "Serial Fetch",
+      "caption": "Source image\nvapor-test-card.bmp\n4096 × 3071 · 36 MiB · six parts",
+      "width": 4096,
+      "height": 3071,
+      "bytes": 37748736,
+      "contentType": "image/bmp",
+      "sha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b"
+    },
+    {
+      "demo": "Ferrumist",
+      "caption": "Source image\nvapor-test-card.bmp\n4096 × 3071 · 36 MiB · six parts",
+      "width": 4096,
+      "height": 3071,
+      "bytes": 37748736,
+      "contentType": "image/bmp",
+      "sha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b"
+    }
+  ],
+  "before": {
+    "links": 0,
+    "w": 4096,
+    "h": 3071,
+    "colors": [
+      "60,135,191",
+      "42,159,167",
+      "87,161,118",
+      "225,177,82",
+      "214,119,88",
+      "145,113,177"
+    ]
+  },
+  "completed": {
+    "status": "complete",
+    "promise": "resolved",
+    "signerStatus": 200,
+    "issuedHrefMatched": true,
+    "expirySeconds": 900,
+    "regionalS3": true,
+    "secure": true,
+    "matchesKey": true,
+    "hasSignature": true
+  },
+  "opened": {
+    "w": 4096,
+    "h": 3071,
+    "colors": [
+      "60,135,191",
+      "42,159,167",
+      "87,161,118",
+      "225,177,82",
+      "214,119,88",
+      "145,113,177"
+    ],
+    "receivedBytes": 37748736,
+    "sha256": "0efe12a4597c32a36b44e2492a93da121a4bf23c70ea9d8269341334d785636b",
+    "status": 200,
+    "contentType": "image/bmp",
+    "contentDisposition": "inline; filename=\"vapor-test-card.bmp\"",
+    "cacheControl": "no-store",
+    "documentType": "image/bmp",
+    "sameDocument": true,
+    "download": false,
+    "storageRequestId": true,
+    "redirected": false,
+    "initialCookies": 0,
+    "sentCookie": false,
+    "sentAuthorization": false,
+    "gets": 1
+  }
+}
