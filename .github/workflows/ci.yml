@@ -19,7 +19,7 @@ jobs:
       - run: shellcheck infra/*.sh
       - run: npm ci && npm test
         working-directory: proof
-      - run: docker build --tag sublimate-proof-runner proof
+      - run: docker build --build-context demo-catalog=demos/sublimate/implementations --tag sublimate-proof-runner proof
       - run: npm ci && npm run test:pack
         working-directory: packages/sublimate
       - run: npm ci && npm test && npm run build
@@ -28,7 +28,7 @@ jobs:
         working-directory: demos/sublimate
       - run: npx --no-install playwright install --with-deps chromium firefox
         working-directory: proof
-      - name: Compare both uploaders with MinIO and two STS sessions
+      - name: Test every registered uploader with MinIO and two STS sessions
         run: node proof/compatible/run.mjs "$(proof/compatible/minio.sh)" "$RUNNER_TEMP/minio-evidence"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -37,8 +37,8 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           compression-level: 0
-      - name: Click through both interactive demos in Chromium and Firefox
-        timeout-minutes: 3
+      - name: Exercise the demo catalog in Chromium and Firefox
+        timeout-minutes: 10
         run: node proof/compatible/check-interactive.mjs "$(proof/compatible/minio.sh)"
       - name: Verify the published comparison and its receipts
         run: node site/build.mjs "$RUNNER_TEMP/comparison"

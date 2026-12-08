@@ -2,7 +2,7 @@
 # The live index is also the public-session reservation. GitHub checks its blob SHA on every update.
 set -euo pipefail
 export LC_ALL=C
-mode=${1:?expected reserve, require-starting, open, require-open, due, retire or close}
+mode=${1:?expected reserve, require-starting, open, refresh-links, require-open, due, retire or close}
 run=${2:-}
 run_pattern='[1-9][0-9]*-[1-9][0-9]*'
 utc_pattern='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
@@ -54,21 +54,30 @@ case $mode in
     echo "$expires"
     exit 0
     ;;
-  require-starting|open)
-    if [[ $owner != "$run" || $phase != starting || ! $now < $expires ]]; then
-      echo "No current startup reservation for $run" >&2
+  require-starting|open|refresh-links)
+    expected=starting
+    if [[ $mode == refresh-links ]]; then expected=open; fi
+    if [[ $owner != "$run" || $phase != "$expected" || ! $now < $expires ]]; then
+      echo "Expected a current $expected session for $run" >&2
       exit 1
     fi
-    [[ $mode == open ]] || exit 0
+    [[ $mode != require-starting ]] || exit 0
     origin=${3:?expected a verified public origin}
     [[ $origin =~ ^https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com$ ]] || exit 2
-    deadline=${4:?expected verified viewing deadline in UTC}
+    if [[ $mode == refresh-links ]]; then
+      [[ $body == *"[Open the AWS demo menu]($origin/)"* ]] || exit 2
+      deadline=$expires
+    else
+      deadline=${4:?expected verified viewing deadline in UTC}
+    fi
+    candidates=$(node "$(dirname "$0")/../scripts/candidate-links.mjs" "$origin")
     phase=open
     description=$(cat <<MARKDOWN
 **Viewing window ends at $deadline.** Open each app and click **Upload fixture**. Each click sends a fresh 36 MiB file to Amazon S3.
 
 1. [Before · Stock EvaporateJS]($origin/a/evaporate/?scenario=cross). Watch task B sign part 6 and S3 reject the PUT.
 2. [After · Sublimate]($origin/a/sublimate/?scenario=success). Watch S3 accept task B’s sixth part and the upload complete.
+$candidates
 
 [Open the AWS demo menu]($origin/) · [Verification run]($workflow)
 MARKDOWN

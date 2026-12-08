@@ -43,7 +43,7 @@ for demo in evaporate sublimate; do
   docker build --platform linux/amd64 --tag "$repo:$demo" "demos/$demo"
   docker push "$repo:$demo"
 done
-docker build --platform linux/amd64 --tag "$repo:proof" proof
+docker build --platform linux/amd64 --build-context demo-catalog=demos/sublimate/implementations --tag "$repo:proof" proof
 docker push "$repo:proof"
 deploy yes "$public"
 ready=$(outputs)
@@ -56,7 +56,7 @@ overrides=$(jq -nc --arg parent "$(git rev-parse HEAD)" --arg evaporate "$(git -
 started=$(aws ecs run-task --cluster "$cluster" --task-definition "$definition" --launch-type FARGATE \
   --started-by "$run" --network-configuration "$network" --overrides "$overrides" --output json)
 task=$(jq -er 'select((.failures|length)==0 and (.tasks|length)==1) | .tasks[0].taskArn' <<< "$started")
-# The standard tasks-stopped waiter times out after ~10 minutes. Give all four cases 20 minutes.
+# The standard tasks-stopped waiter times out after ~10 minutes. Allow 20 minutes for the registered cases.
 for ((i=0; i<120; i++)); do
   info=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output json)
   if jq -e '.tasks[0].lastStatus=="STOPPED"' >/dev/null <<< "$info"; then break; fi
@@ -72,12 +72,10 @@ if ! jq -e '.tasks[0] | .lastStatus=="STOPPED" and (.containers | any(.name=="pr
 fi
 bucket=$(jq -er '.BucketName' <<< "$ready")
 mkdir -p "$output_dir"
-for sample in evaporate/control evaporate/cross sublimate/success sublimate/cancel; do
-  demo=${sample%%/*}
-  scenario=${sample##*/}
-  path="$demo/recordings/$run/$scenario"
-  mkdir -p "$output_dir/$demo/recordings/$run"
+artifacts=$(node proof/matrix.mjs "$run")
+while IFS= read -r artifact; do
+  mkdir -p "$output_dir/$(dirname "$artifact")"
   for ext in webm json; do
-    aws s3 cp --only-show-errors "s3://$bucket/evidence/$run/$path.$ext" "$output_dir/$path.$ext"
+    aws s3 cp --only-show-errors "s3://$bucket/evidence/$run/$artifact.$ext" "$output_dir/$artifact.$ext"
   done
-done
+done <<< "$artifacts"
