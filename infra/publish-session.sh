@@ -2,7 +2,7 @@
 # The live index is also the public-session reservation. GitHub checks its blob SHA on every update.
 set -euo pipefail
 export LC_ALL=C
-mode=${1:?expected reserve, require-starting, open, due, retire or close}
+mode=${1:?expected reserve, require-starting, open, require-open, due, retire or close}
 run=${2:-}
 run_pattern='[1-9][0-9]*-[1-9][0-9]*'
 utc_pattern='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
@@ -45,6 +45,13 @@ case $mode in
     if [[ -n $owner && ( $phase == closing || ( -n $expires && ! $now < $expires ) ) ]]; then
       echo "$owner"
     fi
+    exit 0
+    ;;
+  require-open)
+    [[ $owner == "$run" && $phase == open && -n $expires && $now < $expires ]] || {
+      echo "No active viewing window for $run" >&2; exit 1;
+    }
+    echo "$expires"
     exit 0
     ;;
   require-starting|open)

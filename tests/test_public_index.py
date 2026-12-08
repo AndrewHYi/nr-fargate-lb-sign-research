@@ -66,6 +66,17 @@ class PublicSessionIndex(unittest.TestCase):
         self.assertIn("closed", self.body)
         self.assertEqual(self.command("due", now=EXPIRY), "")
 
+    def test_refresh_requires_the_original_open_session(self):
+        self.command("require-open", "123-1", success=False)
+        self.command("reserve", "123-1", TIMEOUT)
+        self.command("require-open", "123-1", success=False)
+        self.command("open", "123-1", ORIGIN, EXPIRY)
+        self.assertEqual(self.command("require-open", "123-1"), EXPIRY)
+        self.command("require-open", "124-1", success=False)
+        self.command("require-open", "123-1", now=EXPIRY, success=False)
+        self.command("retire", "123-1")
+        self.command("require-open", "123-1", success=False)
+
     def test_startup_timeout_and_failed_cleanup_retain_reservation(self):
         self.command("reserve", "123-1", TIMEOUT)
         self.command("reserve", "456-1", TIMEOUT, success=False)
