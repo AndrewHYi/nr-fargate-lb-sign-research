@@ -1,0 +1,59 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Account-owned AWS Budgets topic and optional binding to one public session's shutdown function.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+Parameters:
+  BudgetName:
+    Type: String
+    AllowedPattern: '[a-zA-Z0-9_.-]+'
+  ProofRun:
+    Type: String
+    Default: ''
+    AllowedPattern: '(|[1-9][0-9]*-[1-9][0-9]*)'
+Conditions:
+  HasSession: !Not [!Equals [!Ref ProofRun, '']]
+Resources:
+  Topic:
+    Type: AWS::SNS::Topic
+  BudgetOnly:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref Topic]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyOtherPublishers
+            Effect: Deny
+            Principal: '*'
+            Action: sns:Publish
+            Resource: !Ref Topic
+            Condition:
+              StringNotEqualsIfExists: {'aws:PrincipalServiceName': budgets.amazonaws.com}
+          - Sid: AllowThisBudget
+            Effect: Allow
+            Principal: {Service: budgets.amazonaws.com}
+            Action: sns:Publish
+            Resource: !Ref Topic
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref 'AWS::AccountId'}
+              ArnEquals: {'aws:SourceArn': !Sub 'arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${BudgetName}'}
+  AllowShutdown:
+    Type: AWS::Lambda::Permission
+    Condition: HasSession
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Sub 'sp-${ProofRun}-expiry'
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref Topic
+      SourceAccount: !Ref 'AWS::AccountId'
+  Binding:
+    Type: AWS::SNS::Subscription
+    Condition: HasSession
+    DependsOn: [AllowShutdown, BudgetOnly]
+    Properties:
+      TopicArn: !Ref Topic
+      Protocol: lambda
+      Endpoint: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:sp-${ProofRun}-expiry'
+Outputs:
+  BudgetTopic: {Value: !Ref Topic}
