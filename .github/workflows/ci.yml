@@ -16,7 +16,7 @@ jobs:
           package-manager-cache: false
       - run: node scripts/check-pins.mjs
       - run: python3 -m unittest discover -s tests -v
-      - run: shellcheck infra/*.sh
+      - run: shellcheck infra/*.sh proof/compatible/qa.sh proof/compatible/run.sh
       - run: npm ci && npm test
         working-directory: proof
       - run: docker build --build-context demo-catalog=demos/sublimate/implementations --tag sublimate-proof-runner proof
@@ -24,12 +24,13 @@ jobs:
         working-directory: packages/sublimate
       - run: npm ci && npm test && npm run build
         working-directory: demos/evaporate
-      - run: npm ci && npm test && npm run build
+      - run: npm ci
         working-directory: demos/sublimate
       - run: npx --no-install playwright install --with-deps chromium firefox
         working-directory: proof
-      - name: Test every registered uploader with MinIO and two STS sessions
-        run: node proof/compatible/run.mjs "$(proof/compatible/minio.sh)" "$RUNNER_TEMP/minio-evidence"
+      - name: Verify every uploader's security, browser demo and storage receipts
+        timeout-minutes: 20
+        run: proof/compatible/qa.sh "$(proof/compatible/minio.sh)" "$RUNNER_TEMP/minio-evidence"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: minio-comparison-${{ github.run_id }}-${{ github.run_attempt }}
@@ -37,8 +38,5 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           compression-level: 0
-      - name: Exercise the demo catalog in Chromium and Firefox
-        timeout-minutes: 10
-        run: node proof/compatible/check-interactive.mjs "$(proof/compatible/minio.sh)"
       - name: Verify the published comparison and its receipts
         run: node site/build.mjs "$RUNNER_TEMP/comparison"

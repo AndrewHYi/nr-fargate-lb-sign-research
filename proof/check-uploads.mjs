@@ -126,7 +126,8 @@ export async function checkUploads(engine, before, {catalog, region}) {
     current = 'Sublimate';
     assert.equal(await afterLink.getAttribute('aria-current'), 'page');
     await checkSixthPart(page, 'success', region);
-    console.log(engine.name() + ' success: part 6 returned 200, upload complete');
+    await checkCancellation(page, origin, region);
+    console.log(engine.name() + ' sublimate: part 6 returned 200, upload completed and cancellation settled');
     await beforeLink.click();
     await page.getByRole('heading', {name: 'Evaporate upload'}).waitFor();
     assert.equal(page.url(), before);

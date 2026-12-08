@@ -113,6 +113,7 @@ export async function runCase(browser, directory, scenario, options) {
   const {origin, storageKey, client, bucket, run, label, implementation} = options;
   const viewport = {width: 1080, height: 860};
   const context = await browser.newContext({viewport, serviceWorkers: 'block', recordVideo: {dir: directory, size: viewport}});
+  let attemptedExternalRequest = false;
   let releaseHeldParts;
   const held = new Promise(resolve => { releaseHeldParts = resolve; });
   try {
@@ -120,7 +121,10 @@ export async function runCase(browser, directory, scenario, options) {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === origin) return route.continue();
-      if (!storageKey(url)) return route.abort('blockedbyclient');
+      if (!storageKey(url)) {
+        attemptedExternalRequest = true;
+        return route.abort('blockedbyclient');
+      }
       if (scenario === 'cancel' && request.method() === 'PUT' && Number(url.searchParams.get('partNumber')) > 1) {
         // Keep the upload in flight until the demo has finished its real backend abort.
         await held;
@@ -214,6 +218,7 @@ export async function runCase(browser, directory, scenario, options) {
     await page.waitForTimeout(label ? 3000 : 750);
     const video = page.video();
     await context.close();
+    check(!attemptedExternalRequest, 'demo attempted a request outside the app and storage origins');
     return {result, videoPath: await video.path(), implementationSha256, key};
   } finally {
     releaseHeldParts();

@@ -33,6 +33,8 @@ Keep the terminal running. Open the links it prints in Chrome, Firefox or a Chro
 
 These URLs connect to the machine running the launcher. The browser connects directly to loopback and needs no flags. To use another port, run `DEMO_PORT=4174 ./proof/compatible/run.sh --interactive` and use the printed URLs. Press Ctrl+C to shut down the signers and remove temporary storage. For long sessions, the launcher resets its temporary storage and credentials every 11 hours.
 
+For a new module, run the [required QA gate](../../docs/add-an-implementation.md#required-module-qa) with `--qa` to include all security and browser checks.
+
 ## 3. Record the full comparison
 
 ```sh
