@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { GetObjectCommand, ListObjectsV2Command, ListMultipartUploadsCommand } from '@aws-sdk/client-s3';
 import { check, describeParts, fixtureBytes, fixtureHash, fixtureKey, scenarios, validateCandidateParts, validateCase } from './evidence.mjs';
 import { demoPath } from './matrix.mjs';
+import { checkNoImageLink, checkSourceImage, verifySignedImage } from './image-link.mjs';
 
 const signaturePattern = /^[0-9a-f]{64}$/;
 
@@ -61,6 +62,7 @@ async function capture(response, scenario, observed, {origin, storageKey}) {
     }
     if (op === 'abort') observed.abortStatus = response.status();
     if (op === 'complete') observed.completeStatus = response.status();
+    if (op === 'image') observed.imageUrl = (await response.json()).url;
     if (op !== 'sign') return;
     if (demo === 'evaporate') {
       const signature = (await response.text()).trim();
@@ -137,6 +139,8 @@ export async function runCase(browser, directory, scenario, options) {
     const demoUrl = origin + demoPath({scenario, implementation});
     if (label) await page.addInitScript(value => { window.proofEnvironment = value; }, label);
     await page.goto(demoUrl);
+    await checkSourceImage(page);
+    await checkNoImageLink(page);
     if (label) await page.waitForTimeout(1200);
     const cancelReady = scenario === 'cancel' ? Promise.all([page.waitForResponse(response => {
       const u = new URL(response.url());
@@ -151,6 +155,7 @@ export async function runCase(browser, directory, scenario, options) {
     await page.getByTestId('start').click();
     if (cancelReady) {
       await cancelReady;
+      await checkNoImageLink(page);
       await page.getByTestId('cancel').click();
     }
     const terminal = {control: 'complete', cross: 'failed', success: 'complete', cancel: 'cancelled'}[scenario];
@@ -192,7 +197,14 @@ export async function runCase(browser, directory, scenario, options) {
       check(observed.completeStatus, 'missing backend completion response');
       result.completionHttpStatus = observed.completeStatus;
     }
-    if (scenario === 'control' || scenario === 'success') Object.assign(result, await verifyObject(client, bucket, key));
+    if (scenario === 'control' || scenario === 'success') {
+      check(typeof observed.imageUrl === 'string', 'missing signer response for completed image');
+      result.image = await verifySignedImage(page, key, storageKey, observed.imageUrl);
+      Object.assign(result, await verifyObject(client, bucket, key));
+    } else {
+      await checkNoImageLink(page);
+      check(!observed.imageUrl, 'signer issued an image for an incomplete upload');
+    }
     if (scenario === 'cancel') {
       check(observed.abortStatus, 'missing successful backend abort response');
       Object.assign(result, {abortHttpStatus: observed.abortStatus}, await verifyCancelled(client, bucket, key));

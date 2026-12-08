@@ -215,7 +215,7 @@ jobs:
           infra/arm-expiry.sh "$PROOF_RUN" "$deadline"
           infra/publish-session.sh open "$PROOF_RUN" "$ORIGIN" "$deadline"
           {
-            echo "Open a demo and click **Upload fixture**. The viewing window ends at **$deadline**."
+            echo "Open a demo and click **Upload test image**. The viewing window ends at **$deadline**."
             echo
             echo "- [Before · EvaporateJS]($ORIGIN/a/evaporate/?scenario=cross)"
             echo "- [After · Sublimate]($ORIGIN/a/sublimate/?scenario=success)"

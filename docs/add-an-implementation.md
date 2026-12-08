@@ -4,7 +4,7 @@ Every registered uploader gets its own browser demo, fixture inspector, develope
 
 Demo 3 (Serial Fetch) shows what changes when you supply your own uploader. It uses the same signing API, Fargate tasks, and fixture as Demo 2. Sublimate batches URL requests, uploads up to five parts concurrently with XHR, and retries transient failures. Serial Fetch requests and uploads one part at a time with native `fetch()`, making one attempt per part. The harness tests the same successful handoff and cancellation for both.
 
-Demo 4 (Ferrumist) is a worked example of registering a packaged class. Its entry re-exports a local npm dependency. The package embeds Rust-compiled Wasm in a single lazy-loaded browser module, so the existing receipt digest covers the JavaScript adapter and Wasm together. Rust requests signed URLs from the same backend in batches of two and uploads parts sequentially. [Ferrumist package and rebuild guide](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/packages/ferrumist)
+Demo 4 (Ferrumist) is a worked example of registering a packaged class. Its entry re-exports a separate npm dependency installed from GitHub at a full commit SHA. The demo manifest and lockfile record the dependency, so a clean checkout builds it with `npm ci`. The package embeds Rust-compiled Wasm in a single lazy-loaded browser module, so the existing receipt digest covers the JavaScript adapter and Wasm together. Rust requests signed URLs from the same backend in batches of two and uploads parts sequentially. [Ferrumist package and rebuild guide](https://github.com/AndrewHYi/ferrumist)
 
 ## Start with a module
 
@@ -56,7 +56,7 @@ ls "$out/evidence/experiments/team-uploader"
 
 | Case | What the full proof checks |
 | --- | --- |
-| Successful handoff | The selected implementation runs. Both tasks sign URLs used in actual storage PUTs, including task B for part 6. All six parts are accepted, completion succeeds, and the downloaded 36 MiB object matches the fixture SHA-256. |
+| Successful handoff | The selected implementation runs. Both tasks sign URLs used in actual storage PUTs, including task B for part 6. All six parts are accepted, completion succeeds, and the downloaded 36 MiB bitmap matches the fixture SHA-256. A fresh visitor opens the direct S3 read link without an app session, decodes the image, and verifies its dimensions and hash. |
 | Mid-upload cancellation | The browser cancels after storage accepts part 1. The upload promise rejects, the backend acknowledges abort, and storage reports zero objects and zero unfinished multipart uploads at that run’s key. |
 
 Each candidate gets a JSON receipt and WebM recording per case. The original four baseline cases keep their existing paths and assertions. PR CI also clicks through the demos in Chromium and Firefox. The commercial AWS proof uses the same case matrix. Its receipts and recordings appear in the workflow artifact under `experiments/<id>/`. The public smoke check verifies the deployed demo selections and HTTP outcomes. These generated cases exercise the documented behaviors. Production requirements such as recovery across a browser restart need their own cases.

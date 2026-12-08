@@ -173,7 +173,7 @@ async function runProof() {
       for (const implementation of catalog) {
         console.log(implementation.label + '   ' + origin + demoPath({scenario: 'success', implementation}));
       }
-      console.log('Open either URL and click Upload fixture. Press Ctrl+C to stop and remove local data.');
+      console.log('Open a demo and click Upload test image. Press Ctrl+C to stop and remove local data.');
       // Start a fresh pair of sessions and a clean bucket before the temporary credentials expire.
       await pause(11 * 60 * 60 * 1000);
       return;

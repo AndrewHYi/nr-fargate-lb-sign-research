@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {checkedImplementation} from './browser-case.mjs';
 import {checkHostedCatalog, demoPath} from './matrix.mjs';
+import {checkNoImageLink, checkSourceImage, verifySignedImage} from './image-link.mjs';
+import {ProofCheck} from './evidence.mjs';
 
 function isPart(response, number) {
   return response.request().method() === 'PUT' && new URL(response.url()).searchParams.get('partNumber') === String(number);
@@ -20,11 +22,13 @@ async function checkStorage(part, expected, region) {
 async function checkSixthPart(page, scenario, region, implementation) {
   const cross = scenario === 'cross';
   await page.getByText(region ? 'Fargate signing research' : 'Local MinIO', {exact: true}).waitFor();
+  await checkSourceImage(page);
+  await checkNoImageLink(page);
   await page.getByRole('button', {name: 'Part 6', exact: true}).click();
-  assert.equal(await page.getByTestId('hex-sample').innerText(), 'cb cc cd ce cf d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 da');
+  assert.equal(await page.getByTestId('hex-sample').innerText(), '35 28 1b 35 28 1b 35 28 1b 35 28 1b 35 28 1b 35');
   const [part] = await Promise.all([
     page.waitForResponse(res => isPart(res, 6)),
-    page.getByRole('button', {name: 'Upload fixture'}).click(),
+    page.getByTestId('start').click(),
   ]);
   await checkStorage(part, cross ? 403 : 200, region);
   if (cross) assert.ok(/<Code>SignatureDoesNotMatch<\/Code>/.test(await part.text()), 'Expected the storage signature mismatch');
@@ -34,6 +38,7 @@ async function checkSixthPart(page, scenario, region, implementation) {
   assert.match(await receipt.innerText(), /Task B/);
   assert.ok((await receipt.innerText()).includes('HTTP ' + part.status()));
   if (cross) {
+    await checkNoImageLink(page);
     assert.match(await receipt.innerText(), /SignatureDoesNotMatch/);
     assert.match(await page.getByTestId('credentials').innerText(), /Browser credentials: task A · Part 6 signer: task B/);
   } else {
@@ -52,6 +57,12 @@ async function checkSixthPart(page, scenario, region, implementation) {
     }
     assert.equal(await page.getByTestId('outcome').innerText(), 'resolved');
     await checkedImplementation(page, implementation);
+    // Match the independently observed regional S3 or loopback MinIO PUT destination.
+    const put = new URL(part.url());
+    const key = await page.evaluate(() => window.proof.key);
+    assert.ok(region || (put.protocol === 'http:' && put.hostname === '127.0.0.1'), 'Expected the local MinIO endpoint');
+    assert.ok(key && put.pathname.endsWith('/' + key), 'PUT did not target the completed object');
+    await verifySignedImage(page, key, url => url.origin === put.origin && url.pathname === put.pathname ? key : undefined);
   }
 }
 
@@ -77,6 +88,7 @@ async function checkCancellation(page, origin, region, implementation) {
       page.getByTestId('start').click(),
     ]);
     await checkStorage(first, 200, region);
+    await checkNoImageLink(page);
     const [abort] = await Promise.all([
       page.waitForResponse(res => res.request().method() === 'POST' && res.url() === origin + '/a/sublimate/api/cancel/abort'),
       page.getByTestId('cancel').click(),
@@ -85,6 +97,7 @@ async function checkCancellation(page, origin, region, implementation) {
     await page.getByTestId('status').getByText('cancelled', {exact: true}).waitFor();
     assert.equal(await page.getByTestId('outcome').innerText(), 'rejected');
     await checkedImplementation(page, implementation);
+    await checkNoImageLink(page);
   } finally {
     release();
     await page.unroute('**/*', holdPart);
@@ -95,6 +108,7 @@ export async function checkUploads(engine, before, {catalog, region}) {
   const origin = new URL(before).origin;
   await checkHostedCatalog(origin, catalog);
   const browser = await engine.launch();
+  let current = 'Evaporate';
   try {
     const page = await browser.newPage();
     await page.goto(before);
@@ -105,6 +119,7 @@ export async function checkUploads(engine, before, {catalog, region}) {
     await checkSixthPart(page, 'cross', region);
     console.log(engine.name() + ' cross: part 6 returned 403, upload failed');
     await afterLink.click();
+    current = 'Sublimate';
     assert.equal(await afterLink.getAttribute('aria-current'), 'page');
     await checkSixthPart(page, 'success', region);
     console.log(engine.name() + ' success: part 6 returned 200, upload complete');
@@ -114,6 +129,7 @@ export async function checkUploads(engine, before, {catalog, region}) {
 
     await afterLink.click();
     for (const implementation of catalog) {
+      current = implementation.id;
       const link = navigation.locator('a[data-implementation="' + implementation.id + '"]');
       assert.equal(await link.innerText(), implementation.label);
       await link.click();
@@ -125,6 +141,9 @@ export async function checkUploads(engine, before, {catalog, region}) {
       await page.getByLabel('Scenario', {exact: true}).selectOption('success');
       await page.waitForURL(origin + demoPath({scenario: 'success', implementation}));
     }
+  } catch (error) {
+    // Browser diagnostics can include signed hrefs or storage request URLs.
+    throw error instanceof ProofCheck ? error : new ProofCheck(engine.name() + ' browser check failed for ' + current);
   } finally {
     await browser.close();
   }

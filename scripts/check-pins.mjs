@@ -15,12 +15,21 @@ for (const dir of paths) {
   if (dir !== 'demos/sublimate' || !allowCandidateCheckout)
     assert.equal(git('-C', dir, 'rev-parse', 'HEAD'), match[1], dir + ' checkout differs from gitlink');
 }
-const sha = git('-C', 'packages/sublimate', 'rev-parse', 'HEAD');
-const spec = 'git+https://github.com/AndrewHYi/sublimate.git#' + sha;
 const pkg = JSON.parse(readFileSync('demos/sublimate/package.json'));
 const lock = JSON.parse(readFileSync('demos/sublimate/package-lock.json'));
-assert.equal(pkg.dependencies.sublimate, spec);
-assert.equal(lock.packages[''].dependencies.sublimate, spec);
-const resolved = lock.packages['node_modules/sublimate'].resolved;
-assert.match(resolved, new RegExp('^git\\+(?:https://github\\.com/|ssh://git@github\\.com/)AndrewHYi/sublimate\\.git#' + sha + '$'));
-console.log('Demo manifest, lockfile, and library gitlink agree at ' + sha);
+function dependencyPin(name, repository) {
+  const spec = pkg.dependencies[name];
+  const prefix = 'git+https://github.com/AndrewHYi/' + repository + '.git#';
+  assert.ok(spec?.startsWith(prefix), name + ' must install from its own GitHub repository');
+  const revision = spec.slice(prefix.length);
+  assert.match(revision, /^[0-9a-f]{40}$/);
+  assert.equal(lock.packages[''].dependencies[name], spec);
+  const installed = lock.packages['node_modules/' + name];
+  assert.ok(!installed.link && [spec, spec.replace('https://github.com/', 'ssh://git@github.com/')].includes(installed.resolved),
+    name + ' lockfile must resolve to the same commit');
+  return revision;
+}
+
+assert.equal(dependencyPin('sublimate', 'sublimate'), git('-C', 'packages/sublimate', 'rev-parse', 'HEAD'));
+dependencyPin('@sublimate-demo/ferrumist', 'ferrumist');
+console.log('Pinned demo checkouts and npm Git dependencies verified.');

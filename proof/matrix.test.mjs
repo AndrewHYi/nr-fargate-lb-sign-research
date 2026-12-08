@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {artifactPath, checkHostedCatalog, demoPath, proofCases, readCatalog, runMatrix, validateReceipt} from './matrix.mjs';
-import {fixtureBytes, fixtureHash} from './evidence.mjs';
+import {expectedImage, fixtureBytes, fixtureHash} from './evidence.mjs';
 
 const first = {id: 'one', label: 'First'};
 const second = {id: 'two', label: 'Second'};
@@ -90,7 +90,7 @@ test('a final candidate batch can include parts five and six while preserving th
   }));
   const baseline = {environment: 'commercial AWS', region: 'us-west-2', run, revisions, parts, scenario: 'success',
     outcome: 'complete', uploadPromise: 'resolved', completionHttpStatus: 200,
-    downloadedBytes: fixtureBytes, downloadedSha256: fixtureHash, fixtureSha256: fixtureHash};
+    downloadedBytes: fixtureBytes, downloadedSha256: fixtureHash, fixtureSha256: fixtureHash, image: expectedImage};
   const receipt = {...baseline, implementation: first.id, implementationSha256: 'a'.repeat(64)};
   const candidate = {scenario: 'success', implementation: first};
   validateReceipt(receipt, run, candidate);

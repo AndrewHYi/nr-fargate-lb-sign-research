@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { describeParts, fixtureBytes, fixtureHash, fixtureKey, proofOrigin, s3Location, validateCase, validateSummary } from './evidence.mjs';
+import { signedImageTarget } from './image-link.mjs';
+import { describeParts, expectedImage, fixtureBytes, fixtureHash, fixtureHashForRun, fixtureKey, proofOrigin, s3Location, validateCase, validateSummary } from './evidence.mjs';
 
 test('ALB hostnames match the normalized origin reported by the browser', () => {
   const address = 'http://internal-My-ALB-123.us-east-1.elb.amazonaws.com';
@@ -40,6 +41,18 @@ test('only the run-scoped key and real regional bucket URL qualify', () => {
     'http://proof.s3.us-west-2.amazonaws.com/', 'https://proof.s3.us-west-2.amazonaws.com:9999/'])
     assert.equal(keyFor(u), undefined);
 });
+test('image links must use the signed GET issued for this exact storage object', () => {
+  const query = new URLSearchParams({'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Expires': '900',
+    'X-Amz-Signature': 'a'.repeat(64), 'X-Amz-Credential': 'synthetic', 'X-Amz-Security-Token': 'private-example'});
+  const href = 'https://proof.s3.us-west-2.amazonaws.com/' + key + '?' + query;
+  const storageKey = url => s3Location(url, 'proof', 'us-west-2');
+  assert.equal(signedImageTarget(href, key, storageKey, href).href, href);
+  for (const invalid of [href.replace('proof.s3.', 'other.s3.'), href.replace('/fixture.bin', '/other.bin'),
+    href.replace('Expires=900', 'Expires=901'), href.split('?')[0], href + '#other', href.replace('https://', 'https://u@')]) {
+    assert.throws(() => signedImageTarget(invalid, key, storageKey), error => !error.message.includes('private-example'));
+  }
+  assert.throws(() => signedImageTarget(href, key, storageKey, href + '&other=1'));
+});
 test('part evidence is joined to its actual signing response and strips replay material', () => {
   const issued = new Map([['signature', {task:'B', status:200}]]);
   const parts = [{signature:'signature', key, part:6, status:403, code:'SignatureDoesNotMatch', url:'sensitive'}];
@@ -70,8 +83,17 @@ test('an extra credential-bearing field, unverified cancel, or missing completio
     assert.throws(() => validateSummary({...cancel,...changes}, run, 'cancel'));
   }
   const complete = {...shared, scenario:'success',outcome:'complete',uploadPromise:'resolved',completionHttpStatus:200,
-    downloadedSha256:fixtureHash,fixtureSha256:fixtureHash,downloadedBytes:fixtureBytes};
+    downloadedSha256:fixtureHash,fixtureSha256:fixtureHash,downloadedBytes:fixtureBytes,image:expectedImage};
   assert.throws(() => validateSummary(complete, run, 'success'));
   complete.parts = Array.from({length:6}, (_,i) => ({...parts[0],partNumber:i+1,signerTask:i===5?'B':'A'}));
   validateSummary(complete, run, 'success');
+  for (const image of [undefined, {...expectedImage, url: 'signed'}, {...expectedImage, width: 1},
+    {...expectedImage, sha256: fixtureHashForRun('47966240822-1')}]) {
+    assert.throws(() => validateSummary({...complete, image}, run, 'success'));
+  }
+  const {image, ...archived} = complete;
+  const archivedRun = '47966240822-1';
+  archived.downloadedSha256 = archived.fixtureSha256 = fixtureHashForRun(archivedRun);
+  validateSummary({...archived, run: archivedRun}, archivedRun, 'success');
+  assert.throws(() => validateSummary(archived, run, 'success'));
 });

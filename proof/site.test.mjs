@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { fixtureHash, fixtureBytes, scenarios } from './evidence.mjs';
+import { expectedImage, fixtureHash, fixtureBytes, scenarios } from './evidence.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -39,7 +39,8 @@ test('Pages publishes one complete imported Fargate run and rejects mixed eviden
     if (scenario === 'cross') Object.assign(parts[5], {s3HttpStatus: 403, s3ErrorCode: 'SignatureDoesNotMatch'});
     if (scenario === 'success') summary.completionHttpStatus = 200;
     if (scenario === 'cancel') summary.abortHttpStatus = 200;
-    if (finished) Object.assign(summary, {downloadedBytes: fixtureBytes, downloadedSha256: fixtureHash, fixtureSha256: fixtureHash});
+    if (finished) Object.assign(summary, {downloadedBytes: fixtureBytes, downloadedSha256: fixtureHash, fixtureSha256: fixtureHash,
+      image: expectedImage});
     else Object.assign(summary, {completedObjects: 0, remainingMultipartUploads: 0});
     await writeFile(path.join(base, scenario + '.json'), JSON.stringify(summary));
     await writeFile(path.join(base, scenario + '.webm'), Buffer.concat([
