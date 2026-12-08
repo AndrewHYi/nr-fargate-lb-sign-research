@@ -217,8 +217,8 @@ jobs:
           {
             echo "Open a demo and click **Upload test image**. The viewing window ends at **$deadline**."
             echo
-            echo "- [Before · EvaporateJS]($ORIGIN/a/evaporate/?scenario=cross)"
-            echo "- [After · Sublimate]($ORIGIN/a/sublimate/?scenario=success)"
+            echo "1. [Before · EvaporateJS]($ORIGIN/a/evaporate/?scenario=cross)"
+            echo "2. [After · Sublimate]($ORIGIN/a/sublimate/?scenario=success)"
             node scripts/candidate-links.mjs "$ORIGIN"
           } >> "$GITHUB_STEP_SUMMARY"
   cleanup:

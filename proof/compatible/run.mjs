@@ -169,9 +169,9 @@ async function runProof() {
     await checkHostedCatalog(origin, catalog);
     if (interactive) {
       console.log('Before · EvaporateJS   ' + origin + before);
-      console.log('After  · Sublimate     ' + origin + after);
+      console.log('After · Sublimate      ' + origin + after);
       for (const implementation of catalog) {
-        console.log(implementation.label + '   ' + origin + demoPath({scenario: 'success', implementation}));
+        console.log('After · ' + implementation.label + '   ' + origin + demoPath({scenario: 'success', implementation}));
       }
       console.log('Open a demo and click Upload test image. Press Ctrl+C to stop and remove local data.');
       // Start a fresh pair of sessions and a clean bucket before the temporary credentials expire.

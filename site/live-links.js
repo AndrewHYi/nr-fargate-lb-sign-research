@@ -22,7 +22,7 @@ async function showLiveApps() {
     if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id) || typeof label !== 'string') continue;
     const link = document.createElement('a');
     link.href = menu[1] + '/a/sublimate/?' + new URLSearchParams({scenario: 'success', implementation: id});
-    link.textContent = label;
+    link.textContent = 'After · ' + label;
     links.append(link);
   }
   after.after(links);
