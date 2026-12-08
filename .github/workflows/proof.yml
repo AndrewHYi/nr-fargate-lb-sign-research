@@ -11,6 +11,9 @@ on:
         description: Previous RUN_ID-ATTEMPT (required for cleanup)
         type: string
 permissions: {}
+concurrency:
+  group: ${{ inputs.operation == 'public-demo' && 'public-fargate-session' || format('proof-{0}', github.run_id) }}
+  cancel-in-progress: false
 env:
   AWS_REGION: ${{ vars.AWS_PROOF_REGION }}
   AWS_PAGER: ''
@@ -96,10 +99,21 @@ jobs:
             echo "- [After · Sublimate]($after)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
   viewing_window:
-    needs: public_check
+    needs: [proof, public_check]
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Publish the verified links to the live session index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGIN: ${{ needs.proof.outputs.origin }}
+          PROOF_RUN: ${{ needs.proof.outputs.run }}
+        run: infra/publish-session.sh open "$PROOF_RUN" "$ORIGIN"
       - name: Keep the verified demos available for one hour
         run: sleep 3600
   cleanup:
@@ -129,3 +143,19 @@ jobs:
           run=${PROVISIONED_RUN:-"$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"}
           if [[ $OPERATION == cleanup ]]; then run="$CLEANUP_RUN"; fi
           infra/cleanup.sh "$run"
+  close_index:
+    needs: [proof, viewing_window]
+    if: always() && inputs.operation != 'proof' && github.repository == 'AndrewHYi/nr-fargate-lb-sign-research' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Close this session's entry while AWS cleanup runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROOF_RUN: ${{ inputs.operation == 'cleanup' && inputs.cleanup_run || needs.proof.outputs.run }}
+        run: infra/publish-session.sh close "$PROOF_RUN"

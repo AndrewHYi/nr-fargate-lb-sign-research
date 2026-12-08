@@ -23,7 +23,9 @@ export async function checkUploads(engine, before, {publicOrigin, region} = {}) 
       }
       assert.equal(part.status(), expected);
       assert.ok(await part.headerValue('x-amz-request-id'), 'Storage supplied the sixth PUT response');
-      if (scenario === 'cross') assert.match(await part.text(), /<Code>SignatureDoesNotMatch<\/Code>/);
+      if (scenario === 'cross') {
+        assert.ok(/<Code>SignatureDoesNotMatch<\/Code>/.test(await part.text()), 'Expected the storage signature mismatch');
+      }
       await page.getByTestId('status').getByText(status, {exact: true}).waitFor();
       if (scenario === 'cross') {
         assert.match(await page.getByTestId('credentials').innerText(), /Browser credentials: task A · Part 6 signer: task B/);

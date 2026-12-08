@@ -90,6 +90,24 @@ Resources:
       DefaultActions:
         - Type: fixed-response
           FixedResponseConfig: {StatusCode: '404'}
+  PublicMenu:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: EnablePublicDemo
+    Properties:
+      ListenerArn: !Ref Listener
+      Priority: 5
+      Conditions: [{Field: path-pattern, Values: ['/']}]
+      Actions:
+        - Type: fixed-response
+          FixedResponseConfig:
+            StatusCode: '200'
+            ContentType: text/html
+            MessageBody: |
+              <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+              <title>Live Fargate upload demos</title><main><h1>Live Fargate upload demos</h1>
+              <p>Open each app and click <strong>Upload fixture</strong>. Both upload the same file to Amazon S3.</p>
+              <ol><li><a href="/a/evaporate/?scenario=cross">Before · EvaporateJS</a></li>
+              <li><a href="/a/sublimate/?scenario=success">After · Sublimate</a></li></ol></main></html>
   PublicApi:
     Type: AWS::ApiGatewayV2::Api
     Condition: EnablePublicDemo
