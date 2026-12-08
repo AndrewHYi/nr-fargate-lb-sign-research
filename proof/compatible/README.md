@@ -1,6 +1,6 @@
 # Reproduce the signing handoff on your machine
 
-Upload the same 36 MiB file twice. In both mixed-task cases, A signs parts 1–5 and B signs part 6. The question is what storage does with the sixth PUT. Chromium, the two signing tasks and MinIO all run locally. AWS credentials and an AWS deployment are unnecessary.
+Test uploaders with the same generated 36 MiB file. In both mixed-task cases, A signs parts 1–5 and B signs part 6. The question is what storage does with the sixth PUT. Chromium, the two signing tasks and MinIO all run locally. AWS credentials and an AWS deployment are unnecessary.
 
 ## 1. Clone the experiment
 
@@ -22,6 +22,8 @@ From the recursive checkout, start the two Node signers and local MinIO:
 ./proof/compatible/run.sh --interactive
 ```
 
+Registered implementations appear in the app navigation and the launcher output. Their success and cancellation receipts are written under `experiments/<id>/` in recording mode. [Add a module and demo](../../docs/add-an-implementation.md)
+
 Keep the terminal running. Open the links it prints in Chrome, Firefox or a Chromium-based browser. Each click on **Upload fixture** creates a fresh upload.
 
 1. [Before · EvaporateJS](http://127.0.0.1:4173/a/evaporate/?scenario=cross). Click **Upload fixture**. Five parts succeed, then **Load balancer credential mismatch** shows task A's browser credentials, task B's signature, and MinIO's HTTP 403 `SignatureDoesNotMatch`.
@@ -39,7 +41,7 @@ HEADED=1 ./proof/compatible/run.sh "$results"
 
 The runner clicks **Upload fixture** in each scenario and **Cancel** in the last one. It closes the browser when finished. For a headless machine, omit `HEADED=1`. Each run needs a fresh output directory and produces four WebM videos and four JSON receipts.
 
-Watch for **“cross verified: failed”** in the terminal. This is the expected outcome for stock Evaporate after MinIO rejects the sixth PUT. The full run succeeds when all four scenarios match their expected results.
+Watch for **“cross verified: failed”** in the terminal. This is the expected outcome for stock Evaporate after MinIO rejects the sixth PUT. The full run succeeds when all four baseline scenarios and both scenarios for each registered candidate match their expected results.
 
 ## 4. Compare the sixth PUT
 

@@ -1,16 +1,18 @@
 # Running the Fargate signing proof
 
-The manual **Commercial AWS proof** workflow builds all three container images from a recursive checkout, provisions a disposable CloudFormation stack, runs Chromium in that VPC, downloads verified evidence and deletes the stack. A successful job produces four viewport recordings and four JSON summaries. GovCloud verification requires its own run and region-specific setup.
+The manual **Commercial AWS proof** workflow builds all three container images from a recursive checkout, provisions a disposable CloudFormation stack, runs Chromium in that VPC, downloads verified evidence and deletes the stack. A successful job produces a recording and JSON summary for each of the four baseline cases and both cases for every registered uploader. GovCloud verification requires its own run and region-specific setup.
 
-## Open the two live demos on the internet
+<a id="open-the-two-live-demos-on-the-internet"></a>
 
-[Check the live session index for the two AWS links and closing time](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md). The index shows when the demos are offline.
+## Open the live demos on the internet
+
+[Check the live session index for the AWS demo links and closing time](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md). The index shows when the demos are offline.
 
 A maintainer can start a one-hour or 72-hour public session in a connected commercial sandbox. Each visitor uploads the 36 MiB fixture directly to Amazon S3. The HTTPS address belongs to API Gateway. Its VPC link forwards signing requests through the internal ALB to Fargate tasks A and B. A personal domain, VPN and local server are unnecessary.
 
 1. Connect the sandbox role as described below. Choose a paid session only if its variable costs are acceptable. AWS Budgets sends delayed alerts. On-demand Fargate, load balancing, IPv4, requests, and storage continue accruing charges until their resources stop or are deleted. [AWS Budgets update frequency](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)
 2. Dispatch the **Commercial AWS proof** workflow on `main` with operation **public-demo**. Select **72** viewing hours for a three-day session. The default is **1** hour. The three-day CLI command is `gh workflow run proof.yml --ref main -f operation=public-demo -f viewing_hours=72`. [Open the workflow](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/workflows/proof.yml)
-3. Open the new run. The Fargate browser first verifies the four scenarios through the public HTTPS origin. A second browser on a GitHub-hosted runner verifies both handoffs from outside the VPC. After both checks pass, the **publish** job arms the AWS timer and posts **Before · EvaporateJS**, **After · Sublimate** and the UTC deadline in the run summary. The live session index publishes the same links, deadline and AWS menu. Share the index to give visitors a stable GitHub address across sessions.
+3. Open the new run. The Fargate browser first verifies the four baseline cases and a successful upload and cancellation for each registered candidate. A second browser on a GitHub-hosted runner exercises the demos from outside the VPC. After both checks pass, the **publish** job arms the AWS timer and posts **Before · EvaporateJS**, **After · Sublimate**, the registered candidates and the UTC deadline in the run summary. The live session index publishes the same links, deadline and AWS menu. Share the index to give visitors a stable GitHub address across sessions.
 4. Click **Upload fixture** in each app. Evaporate should show five accepted parts and S3's sixth-part rejection. Sublimate should show part 6 in task B's accepted column and a resolved upload. The proof artifacts include the downloaded file hash.
 5. At the published deadline, an AWS EventBridge rule invokes a Lambda function that closes the public API stage, scales both Fargate services to zero and removes the load balancer. The rule has one-minute resolution. The hourly **Commercial AWS proof** workflow checks the live index at minute 17, deletes the expired stack and its bucket contents, and then marks the index closed. GitHub can delay scheduled runs. Check the cleanup run for confirmation. [GitHub scheduled workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
@@ -18,7 +20,7 @@ The live index reserves one public session before provisioning. A second launch 
 
 The public mode adds an HTTP API, a VPC link, and an ingress rule scoped to that link. API Gateway forwards the viewer host and the original path, preserving the apps' same-origin cookie and POST checks. The bucket accepts the generated public HTTPS origin for CORS. The API's default throttle is 10 requests/second with a burst of 25. Fixture bytes travel directly to S3. The fixed-duration session and throttling reduce expected costs. AWS billing can still exceed a budget. [Private ALB integrations](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-private.html)
 
-To publish updated demo apps during an open session, merge the new demo pins into the parent’s default branch. Dispatch `gh workflow run proof.yml --ref main -f operation=refresh-apps -f cleanup_run=ORIGINAL_RUN_ID-ATTEMPT`. The workflow updates the two app images on the existing Fargate services, preserves the public address and cutoff, then clicks through both uploads. The target run ID appears in the session index’s verification link.
+To publish updated demo apps during an open session, merge the new demo pins into the parent’s default branch. Dispatch `gh workflow run proof.yml --ref main -f operation=refresh-apps -f cleanup_run=ORIGINAL_RUN_ID-ATTEMPT`. The workflow updates the two app images on the existing Fargate services, preserves the public address and cutoff, then checks the baseline handoff and each candidate’s upload and cancellation. The target run ID appears in the session index’s verification link.
 
 ## Trace a demo request
 
@@ -85,7 +87,7 @@ Each service has one task and two containers. The four ALB routes forward `/a/ev
 | Sublimate success | S3 accepts all six parts, including presigned URLs from both A and B. The backend completes the upload and the downloaded bytes match the fixture SHA-256 |
 | Sublimate cancel | After S3 accepts part 1, the runner holds later PUTs and clicks Cancel. The add promise rejects, the backend aborts and S3 lists zero objects and zero open multipart uploads at the run's exact key |
 
-The fixture is 36 MiB in six 6 MiB parts. Byte `i` equals `i % 251`. Its SHA-256 is `1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a`. The runner associates each completed S3 PUT with its successful signing response, using the actual signature and, for Sublimate, the full presigned URL in memory. It reads the failure code from S3's XML and checks for an S3 request ID. Only allowlisted public fields enter the summary. The recording shows the demo viewport and its synthetic file and key. The runner exports all four cases together after their assertions pass.
+The fixture is 36 MiB in six 6 MiB parts. Byte `i` equals `i % 251`. Its SHA-256 is `1e2dd1864efa43fa8b6ed4263d9bd4c992c2d1891cfff5dce0e94c289707d69a`. The runner associates each completed S3 PUT with its successful signing response, using the actual signature and, for Sublimate, the full presigned URL in memory. It reads the failure code from S3's XML and checks for an S3 request ID. Only allowlisted public fields enter the summary. The recording shows the demo viewport and its synthetic file and key. The runner exports the baseline and registered implementation cases together after their assertions pass. Candidate results include the implementation ID. [Candidate contract and receipts](add-an-implementation.md)
 
 Download the successful run's artifact before its 30-day expiry. From the parent checkout, import the verified files and regenerate the two recording indexes:
 
@@ -98,7 +100,7 @@ git -C demos/evaporate status --short
 git -C demos/sublimate status --short
 ```
 
-Review the eight files, then commit and push each demo's `recordings/` changes to its own repository and update the two submodule pointers in the parent. Publishing the two matching submodule pins on the parent's default branch switches the comparison page to the imported Fargate videos, S3 receipts and workflow run. The importer checks all summaries and recording headers before copying, rejects conflicts with existing recordings, and adds direct links to each demo index. The GitHub deployment token has read access to source and publishes the workflow artifact.
+The importer maintains the four historical comparison cases. Additional implementations keep their own receipts and videos in the workflow artifact under `experiments/<id>/`. Review the eight baseline files, then commit and push each demo's `recordings/` changes to its own repository and update the two submodule pointers in the parent. Publishing the two matching submodule pins on the parent's default branch switches the comparison page to the imported Fargate videos, S3 receipts and workflow run. The importer checks all summaries and recording headers before copying, rejects conflicts with existing recordings, and adds direct links to each demo index. The GitHub deployment token has read access to source and publishes the workflow artifact.
 
 ## Clean up an interrupted run
 
