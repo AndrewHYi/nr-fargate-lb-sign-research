@@ -5,5 +5,6 @@
 
 1. [Before · Stock EvaporateJS](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/evaporate/?scenario=cross). Watch task B sign part 6 and S3 reject the PUT.
 2. [After · Sublimate](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/sublimate/?scenario=success). Watch S3 accept task B’s sixth part and the upload complete.
+3. [Serial Fetch](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/sublimate/?scenario=success&implementation=serial-fetch)
 
 [Open the AWS demo menu](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/) · [Verification run](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/47966240822/attempts/1)
