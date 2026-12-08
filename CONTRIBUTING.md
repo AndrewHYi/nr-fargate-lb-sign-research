@@ -4,4 +4,4 @@ Install Python 3.9+ and Node 24. Clone with `--recurse-submodules`. Run `python3
 
 Open a pull request with the behavior change and the checks you ran. Use generated data for public examples.
 
-To try another uploader, follow [Add an uploader implementation and demo](./docs/add-an-implementation.md).
+Every uploader contribution must include its registered demo, passing functional and security checks, and evidence from the selected module. The [contributor walkthrough](./docs/add-an-implementation.md#required-module-qa) gives the local command and the Fargate acceptance steps.
