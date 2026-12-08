@@ -14,7 +14,7 @@ An independent project allows another application to install and test the upload
 
 ## Evidence
 
-Rehydrate ships a typed ES module with independent unit, Chromium and Firefox recovery tests. CI installs the packed archive in a clean consumer and saves the tested release artifact. [Public repository](https://github.com/AndrewHYi/rehydrate) · [Package verification](https://github.com/AndrewHYi/rehydrate/actions/runs/48174721225)
+Rehydrate ships a typed ES module with independent unit, Chromium and Firefox recovery tests. The browser fixture exercises the same HTTP 307 signer handoff and referrer policy as the demo. CI installs the packed archive in a clean consumer and saves the tested release artifact. [Public repository](https://github.com/AndrewHYi/rehydrate) · [Package verification](https://github.com/AndrewHYi/rehydrate/actions/runs/48176000091)
 
 ## Agreement
 
