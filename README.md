@@ -9,5 +9,6 @@ The **Before** demo uses the stock EvaporateJS signer. Every **After** demo uses
 2. [After · Sublimate](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/sublimate/?scenario=success). Watch S3 accept task B’s sixth part and the upload complete.
 3. [After · Serial Fetch](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/sublimate/?scenario=success&implementation=serial-fetch)
 4. [After · Ferrumist](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/sublimate/?scenario=success&implementation=ferrumist)
+5. [After · EvaporateJS Patched](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/sublimate/?scenario=success&implementation=evaporate-patched)
 
 [Open the AWS demo menu](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/) (baseline pair) · [Verification run](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/runs/47966240822/attempts/1)
