@@ -9,6 +9,11 @@ Parameters:
     Type: String
     AllowedValues: ['yes', 'no']
     Default: 'no'
+  DemoImageTagSuffix:
+    Type: String
+    Default: ''
+    AllowedPattern: '(-[0-9a-f]{40})?'
+    Description: Optional parent commit suffix for rolling out new app images to an open session
   PublicDemo:
     Type: String
     AllowedValues: ['yes', 'no']
@@ -352,7 +357,7 @@ Resources:
       TaskRoleArn: !GetAtt AppRole.Arn
       ContainerDefinitions:
         - Name: evaporate
-          Image: !Sub '${Images.RepositoryUri}:evaporate'
+          Image: !Sub '${Images.RepositoryUri}:evaporate${DemoImageTagSuffix}'
           Essential: true
           PortMappings: [{ContainerPort: 3000}]
           Environment:
@@ -364,7 +369,7 @@ Resources:
             LogDriver: awslogs
             Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: task-a}
         - Name: sublimate
-          Image: !Sub '${Images.RepositoryUri}:sublimate'
+          Image: !Sub '${Images.RepositoryUri}:sublimate${DemoImageTagSuffix}'
           Essential: true
           PortMappings: [{ContainerPort: 3001}]
           Environment:
@@ -441,7 +446,7 @@ Resources:
       TaskRoleArn: !GetAtt AppRole.Arn
       ContainerDefinitions:
         - Name: evaporate
-          Image: !Sub '${Images.RepositoryUri}:evaporate'
+          Image: !Sub '${Images.RepositoryUri}:evaporate${DemoImageTagSuffix}'
           Essential: true
           PortMappings: [{ContainerPort: 3000}]
           Environment:
@@ -453,7 +458,7 @@ Resources:
             LogDriver: awslogs
             Options: {awslogs-group: !Ref Logs, awslogs-region: !Ref 'AWS::Region', awslogs-stream-prefix: task-b}
         - Name: sublimate
-          Image: !Sub '${Images.RepositoryUri}:sublimate'
+          Image: !Sub '${Images.RepositoryUri}:sublimate${DemoImageTagSuffix}'
           Essential: true
           PortMappings: [{ContainerPort: 3001}]
           Environment:
