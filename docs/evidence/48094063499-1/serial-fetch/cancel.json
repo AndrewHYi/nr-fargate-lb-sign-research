@@ -1,0 +1,27 @@
+{
+  "environment": "commercial AWS",
+  "region": "us-east-2",
+  "run": "48094063499-1",
+  "revisions": {
+    "parent": "7b4f00202549a2a511419c127d04a66e813110e1",
+    "evaporate": "5e711e2a501af944fcfdbc68d6279b0185bd1ce7",
+    "sublimate": "6c0b894f3e05341e3c1316dc7edbc06d8b5b0f2d",
+    "library": "e6782b503b842f99d9c0de0804e744e744e050f7"
+  },
+  "scenario": "cancel",
+  "outcome": "cancelled",
+  "uploadPromise": "rejected",
+  "parts": [
+    {
+      "partNumber": 1,
+      "signerTask": "A",
+      "signerHttpStatus": 200,
+      "s3HttpStatus": 200
+    }
+  ],
+  "implementation": "serial-fetch",
+  "implementationSha256": "3f67abf331a280c06f448f75e81d47c7360e71a84a05f46a3e74d75094dd80f5",
+  "abortHttpStatus": 200,
+  "completedObjects": 0,
+  "remainingMultipartUploads": 0
+}

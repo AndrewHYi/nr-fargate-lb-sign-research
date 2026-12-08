@@ -57,6 +57,8 @@ ls "$out/evidence/experiments/team-uploader"
 
 Each candidate gets a JSON receipt and WebM recording per case. The original four baseline cases keep their existing paths and assertions. PR CI also clicks through the demos in Chromium and Firefox. The commercial AWS proof uses the same case matrix. Its receipts and recordings appear in the workflow artifact under `experiments/<id>/`. The public smoke check verifies the deployed demo selections and HTTP outcomes. These generated cases exercise the documented behaviors. Production requirements such as recovery across a browser restart need their own cases.
 
+For a commercial AWS example, compare the Serial Fetch success and cancellation receipts. Both identify the browser bundle by SHA-256 and pin each repository to its tested commit. [Successful handoff](./evidence/48094063499-1/serial-fetch/success.json) · [Cancellation after part 1](./evidence/48094063499-1/serial-fetch/cancel.json)
+
 ## Publish a candidate
 
 1. Merge the implementation and its tests into the demo repository.
