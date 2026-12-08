@@ -11,6 +11,8 @@ export async function checkUploads(engine, before, {publicOrigin, region} = {}) 
         else await page.getByRole('link', {name: 'After · Sublimate'}).click();
       }
       await page.getByText(publicOrigin ? 'Fargate signing research' : 'Local MinIO', {exact: true}).waitFor();
+      await page.getByRole('button', {name: 'Part 6', exact: true}).click();
+      assert.equal(await page.getByTestId('hex-sample').innerText(), 'cb cc cd ce cf d0 d1 d2 d3 d4 d5 d6 d7 d8 d9 da');
       const [part] = await Promise.all([
         page.waitForResponse(res => res.request().method() === 'PUT' && new URL(res.url()).searchParams.get('partNumber') === '6'),
         page.getByRole('button', {name: 'Upload fixture'}).click(),
@@ -27,7 +29,12 @@ export async function checkUploads(engine, before, {publicOrigin, region} = {}) 
         assert.ok(/<Code>SignatureDoesNotMatch<\/Code>/.test(await part.text()), 'Expected the storage signature mismatch');
       }
       await page.getByTestId('status').getByText(status, {exact: true}).waitFor();
+      const receipt = page.getByRole('table', {name: 'Upload events'}).getByRole('row')
+        .filter({hasText: 'S3 PUT response'}).filter({hasText: 'Part 6'}).last();
+      assert.match(await receipt.innerText(), /Task B/);
+      assert.ok((await receipt.innerText()).includes('HTTP ' + part.status()));
       if (scenario === 'cross') {
+        assert.match(await receipt.innerText(), /SignatureDoesNotMatch/);
         assert.match(await page.getByTestId('credentials').innerText(), /Browser credentials: task A · Part 6 signer: task B/);
       } else {
         assert.match(await page.getByRole('row', {name: 'Task B 6 6'}).innerText(), /Task B\s+6\s+6/);
