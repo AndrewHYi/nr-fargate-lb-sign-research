@@ -22,7 +22,7 @@ From the recursive checkout, start the two Node signers and local MinIO:
 ./proof/compatible/run.sh --interactive
 ```
 
-Keep the terminal running. Open the links it prints in Chrome or Chromium. Each click on **Upload fixture** creates a fresh upload.
+Keep the terminal running. Open the links it prints in Chrome, Firefox or a Chromium-based browser. Each click on **Upload fixture** creates a fresh upload.
 
 1. [Before · EvaporateJS](http://127.0.0.1:4173/a/evaporate/?scenario=cross). Click **Upload fixture**. Five parts succeed, then **Load balancer credential mismatch** shows task A's browser credentials, task B's signature, and MinIO's HTTP 403 `SignatureDoesNotMatch`.
 2. [After · Sublimate](http://127.0.0.1:4173/a/sublimate/?scenario=success). Click **Upload fixture**. Task B's **Accepted PUTs** column shows part 6, progress reaches 100%, and the upload promise resolves.

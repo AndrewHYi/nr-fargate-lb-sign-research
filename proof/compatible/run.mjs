@@ -33,9 +33,21 @@ async function listen(server, port = 0) {
 }
 
 function forward(incoming, outgoing, port, headers) {
-  const upstream = request({host: '127.0.0.1', port, path: incoming.url, method: incoming.method, headers},
-    res => { outgoing.writeHead(res.statusCode, res.headers); res.pipe(outgoing); });
-  upstream.on('error', () => { outgoing.destroy(); });
+  let receivedResponse = false;
+  const upstream = request({host: '127.0.0.1', port, path: incoming.url, method: incoming.method, headers}, res => {
+    receivedResponse = true;
+    res.on('error', () => outgoing.destroy());
+    function sendResponse() { outgoing.writeHead(res.statusCode, res.headers); res.pipe(outgoing); }
+    if (incoming.method === 'PUT' && res.statusCode >= 400 && !incoming.complete) {
+      // Storage can reject a signature before the browser finishes sending the part.
+      // Drain the browser's PUT before closing its socket so it can read the XML error.
+      incoming.unpipe(upstream);
+      upstream.end();
+      incoming.once('end', sendResponse);
+      incoming.resume();
+    } else sendResponse();
+  });
+  upstream.on('error', () => { if (!receivedResponse) outgoing.destroy(); });
   incoming.on('aborted', () => upstream.destroy());
   incoming.pipe(upstream);
 }
