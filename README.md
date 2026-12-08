@@ -1,7 +1,7 @@
 <!-- public-fargate:47966240822-1 phase=open expires=2026-12-11T02:06:27Z -->
 # Live Fargate upload demos
 
-**Viewing window ends at 2026-12-11T02:06:27Z.** Open each app and click **Upload test image**. Each click uploads the 36 MiB test card to Amazon S3. After a successful upload, open the S3 image link or share it for up to 15 minutes.
+**Viewing window ends at 2026-12-11T02:06:27Z.** Every demo below uses the same image, *vapor-test-card.bmp*. Click **Upload test image** in any demo to send the 36 MiB test card to Amazon S3. After a successful upload, open the S3 image link or share it for up to 15 minutes.
 
 1. [Before · Stock EvaporateJS](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/evaporate/?scenario=cross). Watch task B sign part 6 and S3 reject the PUT.
 2. [After · Sublimate](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/sublimate/?scenario=success). Watch S3 accept task B’s sixth part and the upload complete.
