@@ -82,3 +82,4 @@ for (const scenario of ['cross', 'success']) {
 }
 await writeFile(path.join(output, 'index.html'), rendered);
 await copyFile(new URL('./style.css', import.meta.url), path.join(output, 'style.css'));
+await copyFile(new URL('./live-links.js', import.meta.url), path.join(output, 'live-links.js'));

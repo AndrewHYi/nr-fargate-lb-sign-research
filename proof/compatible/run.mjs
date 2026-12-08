@@ -139,14 +139,10 @@ async function runProof() {
 
     const entries = new Map();
     if (interactive) {
-      const navigation = '<nav aria-label="Compare live demos" style="text-align:center;padding:.8rem">' +
-        '<a href="' + before + '">Before · EvaporateJS</a> &nbsp; / &nbsp; ' +
-        '<a href="' + after + '">After · Sublimate</a></nav>';
       for (const demo of ['evaporate', 'sublimate']) {
         const html = await readFile(join(root, 'demos', demo, 'dist/index.html'), 'utf8');
         entries.set('/a/' + demo + '/', html
-          .replace('<head>', '<head><script>window.proofEnvironment="Local MinIO";</script>')
-          .replace('<body>', '<body>' + navigation));
+          .replace('<head>', '<head><script>window.proofEnvironment="Local MinIO";</script>'));
       }
     }
     const proxy = createServer((incoming, outgoing) => {
