@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export AWS_PAGER=''
-mode=${1:?usage: budget-guard.sh prepare|arm|disarm [RUN_ID-ATTEMPT]}
+mode=${1:?usage: budget-guard.sh prepare|arm|disarm|retire [RUN_ID-ATTEMPT]}
 run=${2:-}
 case $mode in
-  prepare) [[ -z $run ]] || exit 2 ;;
+  prepare|retire) [[ -z $run ]] || exit 2 ;;
   arm|disarm) [[ $run =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]] || exit 2 ;;
   *) exit 2 ;;
 esac
@@ -27,9 +27,9 @@ describe() {
   aws cloudformation describe-stacks --stack-name "$stack" --region "$AWS_REGION" --output json
 }
 # list-stacks omits template parameters and secrets from unrelated stacks.
-present=$(aws cloudformation list-stacks --region "$AWS_REGION" --output json |
-  jq -er --arg name "$stack" '[.StackSummaries[] | select(.StackName==$name and .StackStatus!="DELETE_COMPLETE")] | length')
-if [[ $present == 0 ]]; then
+inventory=$(aws cloudformation list-stacks --region "$AWS_REGION" --output json)
+active=$(jq -c '[.StackSummaries[] | select(.StackStatus!="DELETE_COMPLETE").StackName]' <<< "$inventory")
+if ! jq -e --arg name "$stack" 'index($name) != null' <<< "$active" >/dev/null; then
   [[ $mode == prepare ]] || { echo 'Prepare the budget guard first.' >&2; exit 1; }
   deploy ''
 fi
@@ -43,12 +43,17 @@ topic=$(jq -er '.Stacks[0].Outputs[]|select(.OutputKey=="BudgetTopic").OutputVal
 if [[ $mode == disarm ]]; then
   [[ -n $bound ]] || exit 0
   [[ $bound == "$run" ]] || { echo 'The guard belongs to another session.' >&2; exit 1; }
+  jq -e --arg name "sublimate-proof-$run" 'index($name) == null' <<< "$active" >/dev/null || {
+    echo 'Finish deleting the proof stack before disarming its budget guard.' >&2; exit 1;
+  }
   deploy ''
   exit 0
 fi
 if [[ -n $bound && $mode == arm && $bound != "$run" ]]; then
-  echo "Disarm the previous session ($bound) first." >&2
-  exit 1
+  jq -e --arg name "sublimate-proof-$bound" '[.StackSummaries[]|select(.StackName==$name)] |
+    length==1 and .[0].StackStatus=="DELETE_COMPLETE"' <<< "$inventory" >/dev/null || {
+    echo "The previous session ($bound) has no confirmed deletion. Check it before arming." >&2; exit 1;
+  }
 fi
 
 notice_state() {
@@ -62,6 +67,23 @@ check_budget() {
     [[ $(notice_state) == OK ]]
 }
 state=$(notice_state)
+if [[ $mode == retire ]]; then
+  if [[ -n $bound ]] || ! jq -e 'all(.[]; startswith("sublimate-proof-") | not)' <<< "$active" >/dev/null; then
+    echo 'Finish deleting all proof stacks and disarm the guard before retiring it.' >&2; exit 1;
+  fi
+  # DeleteSubscriber removes the notification only when its last subscriber is removed.
+  if [[ -n $state ]]; then
+    subscribers=$(budget describe-subscribers-for-notification --notification "$notice")
+    if jq -e --arg topic "$topic" 'any(.Subscribers[]; .SubscriptionType=="SNS" and .Address==$topic)' \
+        <<< "$subscribers" >/dev/null; then
+      budget delete-subscriber --notification "$notice" --subscriber "SubscriptionType=SNS,Address=$topic"
+    fi
+  fi
+  id=$(jq -er '.Stacks[0].StackId' <<< "$info")
+  aws cloudformation delete-stack --region "$AWS_REGION" --stack-name "$id"
+  aws cloudformation wait stack-delete-complete --region "$AWS_REGION" --stack-name "$id"
+  exit 0
+fi
 if [[ -z $state ]]; then
   [[ $mode == prepare && -z $bound ]] || { echo 'Prepare the notification before binding a session.' >&2; exit 1; }
   budget create-notification --notification "$notice" --subscribers "SubscriptionType=SNS,Address=$topic"
@@ -73,6 +95,7 @@ physical=$(aws cloudformation describe-stack-resource --region "$AWS_REGION" --s
   --logical-resource-id ExpiryFunction --query StackResourceDetail.PhysicalResourceId --output text)
 [[ $physical == "sp-$run-expiry" ]] || { echo 'Shutdown function identity mismatch.' >&2; exit 1; }
 check_budget || { echo 'Budget is not verified below USD 15 with an OK alert. Close the public session immediately.' >&2; exit 1; }
+if [[ -n $bound && $bound != "$run" ]]; then deploy ''; fi
 deploy "$run"
 # Actual alerts fire once per budget period. Recheck for a crossing while binding.
 check_budget || { echo 'Budget crossed or became unavailable while arming. Close the public session immediately.' >&2; exit 1; }
