@@ -8,25 +8,20 @@ Every registered uploader gets its own browser demo, fixture inspector, develope
 
 **After · EvaporateJS Patched** shows how to test an upstream fork. The host installs the fork at a full Git SHA and adapts its native `create/add/cancel` interface to the demo. The same browser QA checks the fork’s XHR uploads, one signing request per part, and the shared handoff, cancellation and denial cases. [Fork](https://github.com/AndrewHYi/EvaporateJS/tree/fargate-presigned) · [Demo adapter](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/implementations/evaporate-patched)
 
-## Start with a module
+## Start with an independent package
 
-Use a recursive checkout of this repository and Node 24. Make the change in the Sublimate demo submodule. From the parent root:
+Publish the uploader in its own public GitHub repository with an open-source license, documented API and install instructions, contributor and security reporting guides, and a reproducible release process. The package must have its own CI for unit tests, browser behavior and a clean install of the distributed package. Deliver a tested package artifact through CI/CD. Serial Fetch is the historical in-tree reference. New demos follow the independent package model. [Rehydrate package and CI](https://github.com/AndrewHYi/rehydrate)
 
-```sh
-git -C demos/sublimate switch -c feat/team-uploader
-node demos/sublimate/scripts/add-implementation.mjs team-uploader "Team uploader"
-```
-
-This creates `demos/sublimate/implementations/team-uploader/index.js` and registers its ID and display name in `implementations/catalog.json`. Supply the bare display name, such as `Team uploader`. The session index, app navigation and local launcher automatically display **After · Team uploader**. The starter is an editable copy of Serial Fetch. Replace its internals with the solution you want to measure. A passing run of the unmodified starter measures Serial Fetch again.
-
-To use a class from an existing package, install it in the demo host, then give the generator its import specifier and exported name. For example, if your package exports a class named `Uploader`:
+Use Node 24 and a recursive research checkout. Install the package at a reviewed full Git commit, then register its exported class in the demo host. Replace the example repository, SHA and package name with the actual values.
 
 ```sh
-npm install --prefix demos/sublimate @your-team/uploader
-node demos/sublimate/scripts/add-implementation.mjs team-uploader "Team uploader" @your-team/uploader Uploader
+cd demos/sublimate
+git switch -c feat/team-uploader
+npm install --save-exact 'git+https://github.com/your-team/uploader.git#<full-commit-sha>'
+node scripts/add-implementation.mjs team-uploader "Team uploader" @your-team/uploader
 ```
 
-Choose one of the two commands that registers `team-uploader`. Omit the exported name for a default export. For a local adapter, place the code next to the generated entry and import it with a relative specifier such as `./adapter.js`. Commit the host’s package manifest and lockfile when dependencies change. [Reference implementation](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/implementations/serial-fetch/index.js)
+The last command generates a default re-export. For a named export, append its name. A local adapter can translate a different API. Keep transfer and recovery behavior in the external package. Commit the host manifest, lockfile, catalog and adapter together. The build checks that the declared package contributes code to the selected browser bundle and that its installed revision matches the lockfile. Include the external repository, exact commit, passing package CI run and host verification in the handoff.
 
 ## Implement the browser contract
 
@@ -86,4 +81,4 @@ For a commercial AWS example, compare the Serial Fetch success and cancellation 
 
 An agent can start from this request:
 
-> Add an uploader module and demo called Team uploader with ID team-uploader. Use the implementation in [package or file]. Follow docs/add-an-implementation.md, keep both baseline demos, run the full integration matrix, and use the uploader-qa skill. Report the demo URL, CI evidence and public Fargate verification.
+> Add an uploader module and demo called Team uploader with ID team-uploader. Use the package from [public GitHub repository and full commit SHA]. Follow docs/add-an-implementation.md, keep both baseline demos, run the full integration matrix, and use the uploader-qa skill. Report the demo URL, CI evidence and public Fargate verification.
