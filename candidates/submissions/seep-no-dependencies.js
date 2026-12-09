@@ -173,8 +173,10 @@ export default class Seep {
             await transfer.result;
         }
         catch (error) {
-            if (!(error instanceof Error && error.name === 'AbortError'))
+            // A late caller observes a completion failure, even if the transport used AbortError.
+            if (!transfer.controller.signal.aborted || !(error instanceof Error) || error.name !== 'AbortError') {
                 throw error;
+            }
         }
     }
 }
