@@ -55,6 +55,8 @@ class PublicSessionIndex(unittest.TestCase):
         self.command("open", "123-1", ORIGIN, EXPIRY, now="2026-01-01T12:30:00Z")
         self.assertIn(f"[Before · EvaporateJS]({ORIGIN}/a/evaporate/?scenario=cross)", self.body)
         self.assertIn(f"[After · Sublimate]({ORIGIN}/a/sublimate/?scenario=success)", self.body)
+        self.assertIn(f"[Open all upload demos]({ORIGIN}/a/sublimate/gallery/)", self.body)
+        self.assertIn(f"[Candidate implementations]({ORIGIN}/a/sublimate/gallery/candidates.html)", self.body)
         self.assertIn(EXPIRY, self.body)
         self.assertEqual(self.command("due", now="2026-01-04T12:29:59Z"), "")
         self.assertEqual(self.command("due", now=EXPIRY), "123-1")

@@ -8,6 +8,10 @@ async function showLiveApps() {
   const open = /^<!-- public-fargate:\d+-\d+ phase=open expires=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) -->/.exec(text);
   const menu = /^\[Open the AWS demo menu\]\((https:\/\/[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com)\/\)/m.exec(text);
   if (!open || !menu || !(Date.now() < Date.parse(open[1]))) return;
+  const allDemos = menu[1] + '/a/sublimate/gallery/';
+  if (text.includes('[Open all upload demos](' + allDemos + ')')) {
+    document.querySelector('[data-session-menu]').href = allDemos;
+  }
   for (const [demo, route] of [['before', '/a/evaporate/?scenario=cross'], ['after', '/a/sublimate/?scenario=success']]) {
     const link = document.querySelector('[data-demo="' + demo + '"]');
     link.href = menu[1] + route;

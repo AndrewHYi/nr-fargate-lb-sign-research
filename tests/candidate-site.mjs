@@ -147,3 +147,21 @@ test('every registered candidate completes and cancels an upload through its pub
     });
   }
 });
+
+test('the recordings link to the AWS menu advertised by the open session', async t => {
+  const directory = fileURLToPath(new URL('../site/', import.meta.url));
+  const { server, url } = await serve(directory);
+  t.after(() => server.close());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const origin = 'https://testsession.execute-api.us-east-2.amazonaws.com';
+  const menu = origin + '/a/sublimate/gallery/';
+  const expires = new Date(Date.now() + 3600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  await page.route('https://raw.githubusercontent.com/**', route => route.fulfill({ body:
+    '<!-- public-fargate:1-1 phase=open expires=' + expires + ' -->\n[Open the AWS demo menu](' + origin +
+    '/)\n[Open all upload demos](' + menu + ')' }));
+  await page.route(origin + '/**', route => route.fulfill({ json: [] }));
+  await page.goto(url);
+  await page.getByRole('link', { name: 'Live AWS demos' }).and(page.locator('[href="' + menu + '"]')).waitFor();
+});
