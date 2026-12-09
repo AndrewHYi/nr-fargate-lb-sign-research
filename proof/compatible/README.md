@@ -26,10 +26,12 @@ Each registered implementation appears as **After ·** followed by its display n
 
 Keep the terminal running. Open the links it prints in Chrome, Firefox or a Chromium-based browser. The source preview shows `vapor-test-card.bmp` before uploading. Each click on **Upload test image** creates a fresh upload.
 
-1. [Before · EvaporateJS](http://127.0.0.1:4173/a/evaporate/?scenario=cross). Click **Upload test image**. Five parts succeed, then **Load balancer credential mismatch** shows task A's browser credentials, task B's signature, and MinIO's HTTP 403 `SignatureDoesNotMatch`.
-2. [After · Sublimate](http://127.0.0.1:4173/a/sublimate/?scenario=success). Click **Upload test image**. Task B's **Accepted PUTs** column shows part 6, progress reaches 100%, and the upload promise resolves.
+1. [Before · EvaporateJS](http://127.0.0.1:4173/a/evaporate/?scenario=cross). Click **Upload test image**. Five parts succeed, then the page shows that the browser used the first server’s ID with the second server’s signature. MinIO rejects part 6 with HTTP 403 `SignatureDoesNotMatch`.
+2. [After · Sublimate](http://127.0.0.1:4173/a/sublimate/?scenario=success). Click **Upload test image**. The second server’s **Parts uploaded** column shows part 6, progress reaches 100%, and the upload promise resolves.
 3. Choose [After · Serial Fetch](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=serial-fetch), [After · Ferrumist](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=ferrumist), or [After · EvaporateJS Patched](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=evaporate-patched) to repeat the handoff with a different browser uploader.
-4. Open the uploaded-image link in the completed demo to inspect the test card served by MinIO. For the all-A control, return to Evaporate, choose **Stay on task A**, upload again and open its result. Failed and cancelled uploads have no result link.
+4. Open **After · Rehydrate** and select **Upload five parts and pause**. Close the tab after it reports 30 MiB saved. Open the same link in a new tab in the same browser and click **Resume last 6 MiB**. The second server signs the remaining part. [Local Rehydrate demo](http://127.0.0.1:4173/a/sublimate/?scenario=success&implementation=rehydrate)
+5. Open the uploaded-image link in the completed demo to inspect the test card served by MinIO. For the all-A control, return to Evaporate, choose **One server signs every part**, upload again and open its result. Failed and cancelled uploads have no result link.
+6. In any **After** demo, select **Cancel after one part uploads** and click **Start cancellation demo**. Watch for the cancellation message below the progress bar. The app discards the unfinished image automatically.
 
 These URLs connect to the machine running the launcher. The browser connects directly to loopback and needs no flags. To use another port, run `DEMO_PORT=4174 ./proof/compatible/run.sh --interactive` and use the printed URLs. Press Ctrl+C to shut down the signers and remove temporary storage. For long sessions, the launcher resets its temporary storage and credentials every 11 hours.
 
@@ -50,7 +52,7 @@ Watch for **“cross verified: failed”** in the terminal. This is the expected
 
 ## 4. Compare the sixth PUT
 
-Play `cross.webm` and `success.webm` from the results directory. On macOS, `open "$results"` opens it in Finder. In the first recording, look for the browser credential from A, signer B and the 83% progress bar. In the second, look for part 6 in B’s **Accepted PUTs** column and the resolved upload promise.
+Play `cross.webm` and `success.webm` from the results directory. On macOS, `open "$results"` opens it in Finder. In the first recording, look for the browser credential from A, signer B and the 83% progress bar. In the second, look for part 6 in the second server’s **Parts uploaded** column and the resolved upload promise.
 
 Open the JSON receipts in a text editor or use `jq` to read the exact responses:
 
