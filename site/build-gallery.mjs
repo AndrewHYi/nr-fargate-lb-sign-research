@@ -41,6 +41,11 @@ export async function buildGallery(root, output) {
   for (const record of records) {
     const directory = path.join(output, 'candidates', record.id, record.commit);
     await mkdir(directory, { recursive: true });
+    const current = record.commit + '/';
+    await writeFile(path.join(directory, '..', 'index.html'), `<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>${escapeHtml(record.label)}</title>
+<meta http-equiv="refresh" content="0; url=${current}">
+<p><a href="${current}">Open ${escapeHtml(record.label)}</a></p></html>`);
     await copyFile(path.join(submissions, record.id + '.js'), path.join(directory, 'implementation.js'));
     await writeFile(path.join(directory, 'index.html'), demo
       .replace('{{PROVENANCE}}', () => provenance(record))
