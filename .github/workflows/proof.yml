@@ -94,7 +94,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PROOF_RUN: ${{ needs.select.outputs.run }}
         run: infra/publish-session.sh require-starting "$PROOF_RUN"
-      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_PROOF_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -141,7 +141,7 @@ jobs:
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_PROOF_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -195,7 +195,7 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         if: inputs.operation == 'public-demo'
         with:
           role-to-assume: ${{ vars.AWS_PROOF_ROLE_ARN }}
@@ -253,7 +253,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: infra/publish-session.sh retire "$PROOF_RUN"
-      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_PROOF_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
