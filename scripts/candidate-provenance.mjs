@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
+import { compileCandidate } from './candidate-compiler.mjs';
 import { shaPattern, validateCandidate } from './candidate-manifest.mjs';
 
 export const upstream = 'AndrewHYi/seep';
 const upstreamPath = '/repos/' + upstream;
 const workflowPath = '.github/workflows/grade.yml';
 // Preserve previous approved blobs when reviewing a new upstream grader.
-const approvedWorkflows = new Set(['c5bff54690334efba1a16ea4b2891d4245adb7bf']);
+const originalWorkflow = 'c5bff54690334efba1a16ea4b2891d4245adb7bf';
+const bundleWorkflow = '99ba3cdd1e60a295f157abc6ca93d3da1957765b';
+const approvedWorkflows = new Set([originalWorkflow, bundleWorkflow]);
 
 async function github(path) {
   const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
@@ -30,7 +33,7 @@ function successful(item) {
   return item?.status === 'completed' && item.conclusion === 'success';
 }
 
-export async function gradedSource(record, get = github) {
+export async function gradedBrowserModule(record, get = github) {
   const { commit, repository, pullRequest, runId } = validateCandidate(record);
   const [pr, run, workflow] = await Promise.all([
     get(upstreamPath + '/pulls/' + pullRequest),
@@ -90,5 +93,13 @@ export async function gradedSource(record, get = github) {
   const bytes = Buffer.from(source.content, 'base64');
   const blob = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
   if (source.size !== bytes.length || blob !== source.sha || blob !== file.sha) throw new Error('Candidate source blob mismatch');
-  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  const javascript = compileCandidate(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
+  // The original grader only accepted dependency-free TypeScript. Newer
+  // graders also record the exact browser bundle that passed their tests.
+  if (grader.sha !== originalWorkflow) {
+    const digest = createHash('sha256').update(javascript).digest('hex');
+    const receipt = job.steps.find(step => step.name === 'Graded browser SHA-256 ' + digest);
+    if (!successful(receipt)) throw new Error('Locally built module must match the browser SHA-256 from the passing grade');
+  }
+  return javascript;
 }

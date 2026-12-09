@@ -16,10 +16,10 @@
     <p class="intro">Run this uploader against a browser-local signing and storage simulator. The test image has six 6 MiB parts. Signer A hands the final signing request to signer B. All 36 MiB stay in this tab.</p>
     {{PROVENANCE}}
     <div class="demo-controls">
-      <button id="start" type="button">Upload test image</button>
+      <button id="start" type="button" disabled>Upload test image</button>
       <button id="cancel" type="button" disabled>Cancel upload</button>
     </div>
-    <p id="status" role="status">Ready to upload.</p>
+    <p id="status" role="status">Loading uploader…</p>
     <progress id="progress" aria-label="Bytes accepted by local storage" max="6" value="0"></progress>
     <p id="totals">0 of 36 MiB accepted</p>
     <section class="run-result" aria-label="Local simulator results">

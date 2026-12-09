@@ -3,6 +3,11 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "typescript": "5.9.3"
+    "@sublimate-demo/seep": "https://codeload.github.com/AndrewHYi/seep/tar.gz/86b57163ee3a102fef092f6ccff623750289d465",
+    "esbuild": "0.28.2",
+    "ky": "2.2.0",
+    "nanoid": "6.0.2",
+    "typescript": "5.9.3",
+    "valibot": "1.6.0"
   }
 }

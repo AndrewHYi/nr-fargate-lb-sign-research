@@ -1,14 +1,13 @@
 import { closeSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { compileCandidate } from './candidate-compiler.mjs';
 import { readCandidates, submissionsDirectory, validateCandidates } from './candidate-manifest.mjs';
-import { gradedSource } from './candidate-provenance.mjs';
+import { gradedBrowserModule } from './candidate-provenance.mjs';
 
 export async function verifySubmissions(directory = submissionsDirectory, get) {
   const records = readCandidates(directory);
   for (const record of records) {
-    const expected = Buffer.from(compileCandidate(await gradedSource(record, get)));
+    const expected = Buffer.from(await gradedBrowserModule(record, get));
     if (!readFileSync(join(directory, record.id + '.js')).equals(expected)) {
       throw new Error(record.id + '.js does not match the graded src/index.ts at ' + record.commit);
     }
@@ -18,7 +17,7 @@ export async function verifySubmissions(directory = submissionsDirectory, get) {
 
 export async function addSubmission(record, directory = submissionsDirectory, get) {
   validateCandidates([...readCandidates(directory), record]);
-  const javascript = compileCandidate(await gradedSource(record, get));
+  const javascript = await gradedBrowserModule(record, get);
   const path = join(directory, record.id + '.js');
   const json = join(directory, record.id + '.json');
   const created = new Map();
