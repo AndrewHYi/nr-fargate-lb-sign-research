@@ -1,6 +1,8 @@
 # Multipart signing on Fargate
 
-**[Run the live demos](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** · [Before · EvaporateJS source](https://github.com/AndrewHYi/evaporate-fargate-demo) · [After · Sublimate source](https://github.com/AndrewHYi/sublimate-fargate-demo) · [After · Serial Fetch source](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/implementations/serial-fetch) · [After · Ferrumist source](https://github.com/AndrewHYi/ferrumist) · [After · EvaporateJS Patched source](https://github.com/AndrewHYi/EvaporateJS/tree/fargate-presigned) · [Sublimate browser library](https://github.com/AndrewHYi/sublimate) · [Add an implementation](./docs/add-an-implementation.md)
+**[Open all eight upload demos on AWS](https://o6rhh7568e.execute-api.us-east-2.amazonaws.com/a/sublimate/gallery/)**
+
+[Live session status](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md) · [Before · EvaporateJS source](https://github.com/AndrewHYi/evaporate-fargate-demo) · [After · Sublimate source](https://github.com/AndrewHYi/sublimate-fargate-demo) · [After · Serial Fetch source](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/implementations/serial-fetch) · [After · Ferrumist source](https://github.com/AndrewHYi/ferrumist) · [After · EvaporateJS Patched source](https://github.com/AndrewHYi/EvaporateJS/tree/fargate-presigned) · [Sublimate browser library](https://github.com/AndrewHYi/sublimate) · [Add an implementation](./docs/add-an-implementation.md)
 
 ## What happens when a different server signs the last part?
 
