@@ -47,6 +47,7 @@ done
 active
 if [[ $previous != "-$sha" ]]; then
   aws ecr get-login-password | docker login "${repo%%/*}" --username AWS --password-stdin >/dev/null
+  node site/build-session-gallery.mjs
   for app in evaporate sublimate; do
     tag="$app-$sha"
     result=$(aws ecr batch-get-image --repository-name "${repo#*/}" --image-ids "imageTag=$tag" --output json)

@@ -55,6 +55,8 @@ class PublicSessionIndex(unittest.TestCase):
         self.command("open", "123-1", ORIGIN, EXPIRY, now="2026-01-01T12:30:00Z")
         self.assertIn(f"[Before · EvaporateJS]({ORIGIN}/a/evaporate/?scenario=cross)", self.body)
         self.assertIn(f"[After · Sublimate]({ORIGIN}/a/sublimate/?scenario=success)", self.body)
+        self.assertIn(f"[Open all upload demos]({ORIGIN}/a/sublimate/gallery/)", self.body)
+        self.assertIn(f"[Candidate implementations]({ORIGIN}/a/sublimate/gallery/candidates.html)", self.body)
         self.assertIn(EXPIRY, self.body)
         self.assertEqual(self.command("due", now="2026-01-04T12:29:59Z"), "")
         self.assertEqual(self.command("due", now=EXPIRY), "123-1")
@@ -77,6 +79,16 @@ class PublicSessionIndex(unittest.TestCase):
         self.command("require-open", "123-1", now=EXPIRY, success=False)
         self.command("retire", "123-1")
         self.command("require-open", "123-1", success=False)
+
+    def test_candidate_merge_only_refreshes_an_open_session(self):
+        self.assertEqual(self.command("open-run"), "")
+        self.command("reserve", "123-1", TIMEOUT)
+        self.assertEqual(self.command("open-run"), "")
+        self.command("open", "123-1", ORIGIN, EXPIRY)
+        self.assertEqual(self.command("open-run"), "123-1")
+        self.assertEqual(self.command("open-run", now=EXPIRY), "")
+        self.command("retire", "123-1")
+        self.assertEqual(self.command("open-run"), "")
 
     def test_refresh_links_keeps_the_verified_origin_deadline_and_owner(self):
         self.command("reserve", "123-1", TIMEOUT)

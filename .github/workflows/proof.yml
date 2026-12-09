@@ -1,5 +1,8 @@
 name: Commercial AWS proof
 on:
+  push:
+    branches: [main]
+    paths: ['candidates/submissions/**']
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
@@ -52,6 +55,12 @@ jobs:
             run=$(infra/publish-session.sh due)
             [[ -n $run ]] || exit 0
             OPERATION=cleanup
+          elif [[ $GITHUB_EVENT_NAME == push ]]; then
+            run=$(infra/publish-session.sh open-run)
+            [[ -n $run ]] || exit 0
+            deadline=$(infra/publish-session.sh require-open "$run")
+            (( $(date -u -d "$deadline" +%s) - $(date -u +%s) > 900 )) || exit 0
+            OPERATION=refresh-apps
           elif [[ $OPERATION == public-demo ]]; then
             [[ $HOURS == 1 || $HOURS == 72 ]] || { echo 'Select 1 or 72 viewing hours' >&2; exit 2; }
             startup_deadline=$(date -u --date='+2 hours' '+%Y-%m-%dT%H:%M:%SZ')
@@ -150,7 +159,7 @@ jobs:
       contents: read
     if: >-
       !cancelled() && ((inputs.operation == 'public-demo' && needs.proof.result == 'success') ||
-      (inputs.operation == 'refresh-apps' && needs.refresh_apps.result == 'success'))
+      needs.refresh_apps.result == 'success')
     needs: [proof, refresh_apps]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -194,7 +203,7 @@ jobs:
           role-session-name: publish-${{ github.run_id }}-${{ github.run_attempt }}
           mask-aws-account-id: true
       - name: Publish updated experiment links for the same viewing window
-        if: inputs.operation == 'refresh-apps'
+        if: needs.select.outputs.operation == 'refresh-apps'
         env:
           GH_TOKEN: ${{ github.token }}
           ORIGIN: ${{ needs.refresh_apps.outputs.origin }}

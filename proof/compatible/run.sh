@@ -28,6 +28,7 @@ if [[ $qa == true ]]; then
   (cd proof && npx --no-install playwright install chromium firefox)
   exec proof/compatible/qa.sh "$(proof/compatible/minio.sh)" "$mode"
 fi
+node site/build-session-gallery.mjs
 npm run build --prefix demos/sublimate
 if [[ "$mode" != --interactive ]]; then (cd proof && npx --no-install playwright install chromium); fi
 exec node proof/compatible/run.mjs "$(proof/compatible/minio.sh)" "$mode"

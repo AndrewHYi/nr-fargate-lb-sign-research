@@ -2,11 +2,11 @@
 # The live index is also the public-session reservation. GitHub checks its blob SHA on every update.
 set -euo pipefail
 export LC_ALL=C
-mode=${1:?expected reserve, require-starting, open, refresh-links, require-open, due, retire or close}
+mode=${1:?expected reserve, require-starting, open, refresh-links, require-open, open-run, due, retire or close}
 run=${2:-}
 run_pattern='[1-9][0-9]*-[1-9][0-9]*'
 utc_pattern='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
-if [[ $mode != due && ! $run =~ ^${run_pattern}$ ]]; then
+if [[ $mode != due && $mode != open-run && ! $run =~ ^${run_pattern}$ ]]; then
   echo 'Invalid run ID' >&2
   exit 2
 fi
@@ -47,6 +47,10 @@ case $mode in
     fi
     exit 0
     ;;
+  open-run)
+    if [[ $phase == open && $now < $expires ]]; then echo "$owner"; fi
+    exit 0
+    ;;
   require-open)
     [[ $owner == "$run" && $phase == open && -n $expires && $now < $expires ]] || {
       echo "No active viewing window for $run" >&2; exit 1;
@@ -73,13 +77,15 @@ case $mode in
     candidates=$(node "$(dirname "$0")/../scripts/candidate-links.mjs" "$origin")
     phase=open
     description=$(cat <<MARKDOWN
-**Viewing window ends at $deadline.** Every demo below uses the same image, *vapor-test-card.bmp*. Click **Upload test image** in any demo to send the 36 MiB test card to Amazon S3. After a successful upload, open the S3 image link or share it for up to 15 minutes.
+**Viewing window ends at $deadline.** [Open all upload demos]($origin/a/sublimate/gallery/) on this AWS domain. In the S3 demos below, click **Upload test image** to send the 36 MiB test card to Amazon S3. After a successful upload, open the S3 image link or share it for up to 15 minutes.
 
 The **Before** demo uses the stock EvaporateJS signer. Every **After** demo uses a complete S3 URL from the task that signs the part.
 
 1. [Before · EvaporateJS]($origin/a/evaporate/?scenario=cross). Watch task B sign part 6 and S3 reject the PUT.
 2. [After · Sublimate]($origin/a/sublimate/?scenario=success). Watch S3 accept task B’s sixth part and the upload complete.
 $candidates
+
+Open [Candidate implementations]($origin/a/sublimate/gallery/candidates.html) to try Seep on the same AWS domain. Its signing and storage simulator keeps the image in your tab.
 
 [Open the AWS demo menu]($origin/) (baseline pair) · [Verification run]($workflow)
 MARKDOWN

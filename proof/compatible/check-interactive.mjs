@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
+import {checkSessionGallery} from '../check-session-gallery.mjs';
 import {chromium, firefox} from 'playwright';
 import {checkUploads} from '../check-uploads.mjs';
 import {readCatalog} from '../matrix.mjs';
@@ -27,6 +28,7 @@ try {
     }
   }
   assert.ok(before, 'The local launcher must print its interactive URL');
+  await checkSessionGallery(chromium, new URL(before).origin);
   for (const engine of [chromium, firefox]) await checkUploads(engine, before, {catalog});
 } finally {
   output.close();
