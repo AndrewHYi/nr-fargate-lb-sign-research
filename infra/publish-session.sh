@@ -2,11 +2,11 @@
 # The live index is also the public-session reservation. GitHub checks its blob SHA on every update.
 set -euo pipefail
 export LC_ALL=C
-mode=${1:?expected reserve, require-starting, open, refresh-links, require-open, due, retire or close}
+mode=${1:?expected reserve, require-starting, open, refresh-links, require-open, open-run, due, retire or close}
 run=${2:-}
 run_pattern='[1-9][0-9]*-[1-9][0-9]*'
 utc_pattern='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
-if [[ $mode != due && ! $run =~ ^${run_pattern}$ ]]; then
+if [[ $mode != due && $mode != open-run && ! $run =~ ^${run_pattern}$ ]]; then
   echo 'Invalid run ID' >&2
   exit 2
 fi
@@ -45,6 +45,10 @@ case $mode in
     if [[ -n $owner && ( $phase == closing || ( -n $expires && ! $now < $expires ) ) ]]; then
       echo "$owner"
     fi
+    exit 0
+    ;;
+  open-run)
+    if [[ $phase == open && $now < $expires ]]; then echo "$owner"; fi
     exit 0
     ;;
   require-open)

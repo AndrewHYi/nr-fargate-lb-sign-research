@@ -80,6 +80,16 @@ class PublicSessionIndex(unittest.TestCase):
         self.command("retire", "123-1")
         self.command("require-open", "123-1", success=False)
 
+    def test_candidate_merge_only_refreshes_an_open_session(self):
+        self.assertEqual(self.command("open-run"), "")
+        self.command("reserve", "123-1", TIMEOUT)
+        self.assertEqual(self.command("open-run"), "")
+        self.command("open", "123-1", ORIGIN, EXPIRY)
+        self.assertEqual(self.command("open-run"), "123-1")
+        self.assertEqual(self.command("open-run", now=EXPIRY), "")
+        self.command("retire", "123-1")
+        self.assertEqual(self.command("open-run"), "")
+
     def test_refresh_links_keeps_the_verified_origin_deadline_and_owner(self):
         self.command("reserve", "123-1", TIMEOUT)
         self.command("refresh-links", "123-1", ORIGIN, success=False)
