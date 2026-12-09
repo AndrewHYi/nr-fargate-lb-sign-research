@@ -39,6 +39,7 @@ base=$(outputs)
 repo=$(jq -er '.Repository' <<< "$base")
 registry=${repo%%/*}
 aws ecr get-login-password | docker login "$registry" --username AWS --password-stdin
+node site/build-session-gallery.mjs
 for demo in evaporate sublimate; do
   docker build --platform linux/amd64 --tag "$repo:$demo" "demos/$demo"
   docker push "$repo:$demo"

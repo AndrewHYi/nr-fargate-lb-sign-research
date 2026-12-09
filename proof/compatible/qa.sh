@@ -8,6 +8,7 @@ if [[ $# != 2 || $2 == --interactive ]]; then
 fi
 npm run test:security --prefix demos/sublimate
 npm test --prefix demos/sublimate
+node site/build-session-gallery.mjs
 npm run test:browser --prefix demos/sublimate
 node proof/compatible/check-interactive.mjs "$1"
 node proof/compatible/run.mjs "$1" "$2"

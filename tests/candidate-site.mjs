@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '../proof/node_modules/playwright/index.mjs';
 import { readCandidates } from '../scripts/candidate-manifest.mjs';
 
+import { openCandidate, verifyUpload, cancelAndVerifyCleanup } from '../proof/check-session-gallery.mjs';
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
@@ -27,52 +29,6 @@ async function serve(directory) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   return { server, url: 'http://127.0.0.1:' + server.address().port + '/comparison/' };
-}
-
-async function openCandidate(page, url, record) {
-  const row = page.getByRole('article').filter({ has: page.getByRole('heading', { name: record.label, exact: true }) });
-  const links = await row.getByRole('link').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')));
-  assert.deepEqual(links, [
-    'https://github.com/' + record.repository + '/tree/' + record.commit,
-    'https://github.com/AndrewHYi/seep/pull/' + record.pullRequest,
-    'https://github.com/AndrewHYi/seep/actions/runs/' + record.runId,
-    'candidates/' + record.id + '/' + record.commit + '/'
-  ]);
-  await row.getByRole('link', { name: 'Run upload demo' }).click();
-  await page.getByRole('heading', { name: record.label, exact: true }).waitFor();
-  assert.equal(page.url(), url + links[3]);
-}
-
-async function verifyUpload(page) {
-  const start = page.getByRole('button', { name: 'Upload test image' });
-  const events = page.locator('#receipts');
-  await start.click();
-  await page.waitForFunction(() => !document.querySelector('#start').disabled, undefined, { timeout: 65_000 });
-  assert.equal(await page.getByRole('status').innerText(), 'Upload complete. All six parts passed checksum verification.');
-  const success = await events.innerText();
-  assert.match(success, /HTTP 307/);
-  const receipts = [...success.matchAll(/Storage accepted part ([1-6]) · signer ([AB])/g)];
-  assert.deepEqual([...new Set(receipts.map(match => match[1]))].sort(), ['1', '2', '3', '4', '5', '6']);
-  assert.ok(receipts.some(match => match[2] === 'A'));
-  assert.ok(receipts.some(match => match[1] === '6' && match[2] === 'B'));
-  assert.match(success, /progress callback · 100%/);
-  assert.match(success, /complete callback · matching object key/);
-  assert.equal(await page.locator('#totals').innerText(), '36 of 36 MiB accepted');
-  const image = await page.locator('#preview').evaluate(async img => {
-    await img.decode();
-    return [img.naturalWidth, img.naturalHeight];
-  });
-  assert.deepEqual(image, [4096, 3071]);
-}
-
-async function cancelAndVerifyCleanup(page) {
-  await page.getByRole('button', { name: 'Cancel upload' }).click();
-  await page.getByText('Upload cancelled. Local storage acknowledged the abort.').waitFor();
-  const receipts = await page.locator('#receipts').innerText();
-  assert.match(receipts, /abort acknowledged · 0 open uploads · 0 completed objects/i);
-  assert.match(receipts, /add\(\) rejected · AbortError/);
-  assert.match(receipts, /cancel\(\) resolved/);
-  assert.equal(await page.locator('#result').isVisible(), false);
 }
 
 test('Pages builds an empty gallery, then runs individual pinned submissions in an isolated browser', { timeout: 90_000 }, async t => {

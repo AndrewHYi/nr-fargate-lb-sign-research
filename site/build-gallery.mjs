@@ -4,7 +4,7 @@ import { readCandidates } from '../scripts/candidate-manifest.mjs';
 
 const upstream = 'https://github.com/AndrewHYi/seep';
 
-function escapeHtml(value) {
+export function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
@@ -18,7 +18,7 @@ function provenance({ repository, commit, pullRequest, runId }) {
   </ul>`;
 }
 
-export async function buildGallery(root, output) {
+export async function buildGallery(root, output, homeLabel = 'Comparison recordings') {
   const submissions = path.join(root, 'candidates/submissions');
   const records = await readCandidates(submissions);
   const gallery = await readFile(new URL('./candidates.html', import.meta.url), 'utf8');
@@ -27,7 +27,7 @@ export async function buildGallery(root, output) {
     ${provenance(record)}
     <a class="run-link" href="candidates/${record.id}/${record.commit}/">Run upload demo</a>
   </article>`);
-  await writeFile(path.join(output, 'candidates.html'), gallery.replace('{{SUBMISSIONS}}', () => rows.join('\n') ||
+  await writeFile(path.join(output, 'candidates.html'), gallery.replace('{{HOME_LABEL}}', escapeHtml(homeLabel)).replace('{{SUBMISSIONS}}', () => rows.join('\n') ||
     '<p class="empty-gallery">No candidate implementations have been accepted yet.</p>'));
   if (!records.length) return;
 
