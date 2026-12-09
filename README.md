@@ -103,9 +103,9 @@ Can your browser finish an upload when a different server signs the last part? F
 
 ### Uploader setup guides
 
-Choose an uploader below to install it and connect it to your signing service. Pass the base URL for the four routes above to the uploader. Rehydrate also needs two routes to save a receipt and recover it in a new tab. The demo's package manifest lists the exact Git revisions it installs. [Demo package manifest](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/package.json) · [Rehydrate checkpoint protocol](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/docs/http-api.md#rehydrate-checkpoints)
+Choose an uploader below to install it and connect it to your signing service. Pass the base URL for the four routes above to the uploader. Rehydrate uses two more routes to save part receipts and resume the same upload in a new tab. The demo's package manifest lists the exact Git revisions it installs. [Demo package manifest](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/package.json) · [Rehydrate checkpoint protocol](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/docs/http-api.md#rehydrate-checkpoints)
 
-To reproduce the **Before** case, use stock EvaporateJS 2.1.4 and its signature-only endpoint. The **Seep** take-home exercises the four After routes with a browser-local simulator. [Stock EvaporateJS setup](https://github.com/TTLabs/EvaporateJS/tree/2.1.4#installation) · [Seep starter setup](https://github.com/AndrewHYi/seep#get-started)
+To reproduce the **Before** case, use stock EvaporateJS 2.1.4 and its signature-only endpoint. The **Seep** take-home exercises the four After routes with a browser-local simulator. [Stock EvaporateJS setup](https://github.com/TTLabs/EvaporateJS/tree/2.1.4#installation) · [Seep starter setup](https://github.com/AndrewHYi/seep#get-started) · [Install either completed Seep implementation](./docs/seep-reference-setup.md)
 
 | Demo and setup guide | What it demonstrates | How the browser sends the parts |
 | --- | --- | --- |
