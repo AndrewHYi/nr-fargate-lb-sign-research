@@ -21,7 +21,7 @@ export function compileCandidate(source) {
   }
   checkImports(ast);
 
-  const directory = mkdtempSync(join(tmpdir(), 'parting-line-'));
+  const directory = mkdtempSync(join(tmpdir(), 'seep-'));
   try {
     const path = join(directory, 'index.ts');
     writeFileSync(path, source);
