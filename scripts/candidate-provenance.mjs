@@ -8,7 +8,9 @@ const workflowPath = '.github/workflows/grade.yml';
 // Preserve previous approved blobs when reviewing a new upstream grader.
 const originalWorkflow = 'c5bff54690334efba1a16ea4b2891d4245adb7bf';
 const bundleWorkflow = '99ba3cdd1e60a295f157abc6ca93d3da1957765b';
-const approvedWorkflows = new Set([originalWorkflow, bundleWorkflow]);
+const checkpointWorkflow = 'b9be981856870a54a66c253277336d49b60466bf';
+const approvedWorkflows = new Set([originalWorkflow, bundleWorkflow, checkpointWorkflow]);
+const checkpoints = ['setup', 'sliceFile', 'startUpload', 'signParts', 'putPart', 'completeUpload', 'abortUpload', 'add', 'cancel'];
 
 async function github(path) {
   const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
@@ -74,16 +76,27 @@ export async function gradedBrowserModule(record, get = github) {
   if (history.base_commit?.sha !== base || !['identical', 'ahead'].includes(history.status) || !approvedWorkflows.has(grader.sha)) {
     throw new Error('Grading base must use a reviewed workflow on upstream main');
   }
-  const file = comparison.files?.[0];
-  if (comparison.base_commit?.sha !== base || comparison.files?.length !== 1 ||
-      file.filename !== 'src/index.ts' || file.status !== 'modified' || !shaPattern.test(file.sha)) {
-    throw new Error('Only src/index.ts may differ from the upstream grading base');
+  const files = comparison.files ?? [];
+  const file = files.find(change => change.filename === 'src/index.ts');
+  const hasAuthoredTests = files.length > 1 && grader.sha === checkpointWorkflow;
+  if (comparison.base_commit?.sha !== base || file?.status !== 'modified' || !shaPattern.test(file.sha) ||
+      (!hasAuthoredTests && files.length !== 1)) {
+    throw new Error('Only src/index.ts may differ from the upstream grading base for a source-only submission');
+  }
+  if (hasAuthoredTests && (comparison.total_commits !== checkpoints.length || files.length !== checkpoints.length + 1 ||
+      !checkpoints.every(method => files.some(change => change.filename === 'test/candidate/' + method + '.js' &&
+        change.status === 'added' && shaPattern.test(change.sha))))) {
+    throw new Error('Expected nine paired commits adding one browser test per Seep method');
   }
   const jobs = attempt.jobs.filter(job => job.name === 'grade');
   const job = jobs[0];
   if (jobs.length !== 1 || job.run_id !== runId || job.run_attempt !== run.run_attempt || job.head_sha !== run.head_sha ||
       !successful(job) || !job.steps?.some(step => step.name === 'Grade candidate' && successful(step))) {
     throw new Error('The latest run attempt must have executed and passed the Grade candidate step');
+  }
+
+  if (hasAuthoredTests && !job.steps.some(step => step.name === 'Verify nine candidate-authored browser tests' && successful(step))) {
+    throw new Error('The grader must pass the nine candidate-authored browser tests');
   }
 
   const source = await get('/repos/' + repository + '/contents/src/index.ts?ref=' + commit);

@@ -94,6 +94,38 @@ test('reviewed library builds must reproduce the SHA-256 recorded by upstream CI
   await assert.rejects(gradedBrowserModule(record, get), /browser SHA-256/);
 });
 
+test('a nine-commit grade includes every authored browser test and its successful run', async () => {
+  const { data, get } = fixture();
+  data.grader.sha = 'b9be981856870a54a66c253277336d49b60466bf';
+  const tests = ['setup', 'sliceFile', 'startUpload', 'signParts', 'putPart', 'completeUpload', 'abortUpload', 'add', 'cancel']
+    .map(method => ({ filename: 'test/candidate/' + method + '.js', sha: blob, status: 'added' }));
+  const files = [tests[0], data.comparison.files[0], ...tests.slice(1)];
+  data.comparison.files = files;
+  data.comparison.total_commits = 9;
+  const javascript = compileCandidate(source);
+  data.jobs.jobs[0].steps.push({ name: 'Graded browser SHA-256 ' + createHash('sha256').update(javascript).digest('hex'), ...success });
+  const receipt = { name: 'Verify nine candidate-authored browser tests', ...success };
+  await assert.rejects(gradedBrowserModule(record, get), /candidate-authored browser tests/);
+  data.jobs.jobs[0].steps.push(receipt);
+  assert.equal(await gradedBrowserModule(record, get), javascript);
+  receipt.conclusion = 'skipped';
+  await assert.rejects(gradedBrowserModule(record, get), /candidate-authored browser tests/);
+  receipt.conclusion = 'success';
+  for (const changed of [
+    files.slice(1), [...files, { filename: path, status: 'modified', sha: blob }],
+    [...files.slice(0, -1), tests[0]], [...files.slice(0, -1), { ...tests.at(-1), status: 'renamed' }],
+  ]) {
+    data.comparison.files = changed;
+    await assert.rejects(gradedBrowserModule(record, get), /nine paired/);
+  }
+  data.comparison.files = files;
+  data.comparison.total_commits = 1;
+  await assert.rejects(gradedBrowserModule(record, get), /nine paired/);
+  data.comparison.total_commits = 9;
+  data.grader.sha = grader;
+  await assert.rejects(gradedBrowserModule(record, get), /Only src/);
+});
+
 test('a GitHub test merge must have the exact historical base and submitted head in order', async () => {
   const { data, get } = fixture();
   data.run.head_sha = merge;
