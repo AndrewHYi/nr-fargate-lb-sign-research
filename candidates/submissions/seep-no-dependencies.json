@@ -1,6 +1,6 @@
 {
-  "id": "capillary-handmade",
-  "label": "Capillary (handwritten)",
+  "id": "seep-no-dependencies",
+  "label": "Seep (no dependencies)",
   "repository": "AndrewHYi/seep",
   "commit": "858681051efa0a0c8e260f5a820e03cd6005adc3",
   "pullRequest": 4,
