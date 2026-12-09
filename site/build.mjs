@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildGallery } from './build-gallery.mjs';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixtureBytes, fixtureHash, fixtureHashForRun, scenarios, validateCase, validateImageReceipt, validateSummary } from '../proof/evidence.mjs';
@@ -85,4 +85,6 @@ for (const scenario of ['cross', 'success']) {
 await writeFile(path.join(output, 'index.html'), rendered);
 await copyFile(new URL('./style.css', import.meta.url), path.join(output, 'style.css'));
 await copyFile(new URL('./live-links.js', import.meta.url), path.join(output, 'live-links.js'));
+// A current gallery entry takes precedence over a historical redirect.
+await cp(new URL('./redirects/', import.meta.url), output, { recursive: true });
 await buildGallery(root, output);
