@@ -34,8 +34,8 @@ async function openCandidate(page, url, record) {
   const links = await row.getByRole('link').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')));
   assert.deepEqual(links, [
     'https://github.com/' + record.repository + '/tree/' + record.commit,
-    'https://github.com/AndrewHYi/parting-line/pull/' + record.pullRequest,
-    'https://github.com/AndrewHYi/parting-line/actions/runs/' + record.runId,
+    'https://github.com/AndrewHYi/seep/pull/' + record.pullRequest,
+    'https://github.com/AndrewHYi/seep/actions/runs/' + record.runId,
     'candidates/' + record.id + '/' + record.commit + '/'
   ]);
   await row.getByRole('link', { name: 'Run upload demo' }).click();
@@ -91,7 +91,7 @@ test('Pages builds an empty gallery, then runs individual pinned submissions in 
   await nav.click();
   await page.getByText('No candidate implementations have been accepted yet.').waitFor();
   assert.equal(await page.getByRole('link', { name: 'Open the take-home assignment' }).getAttribute('href'),
-    'https://github.com/AndrewHYi/parting-line');
+    'https://github.com/AndrewHYi/seep');
   assert.equal(await page.getByRole('link', { name: 'Run upload demo' }).count(), 0);
 
   const working = { id: 'local-serial', label: 'Serial & fixture', repository: 'example/serial', commit: 'a'.repeat(40), pullRequest: 1, runId: 21 };

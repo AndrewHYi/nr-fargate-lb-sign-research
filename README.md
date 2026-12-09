@@ -80,7 +80,7 @@ To run the same comparison on a laptop, run `./proof/compatible/run.sh --interac
 
 ## Try the take-home
 
-Can your browser finish an upload when a different server signs the last part? Fork **Parting Line** and fill in three TypeScript methods. The assignment PR runs the same browser tests for everyone. Once yours passes, a second PR adds that exact commit to the demo site. Open **Candidate implementations** in the top navigation to run a submission, see the bytes it uploaded, or inspect its source and test results. The gallery runs in your browser and works between Fargate sessions. [Take the assignment](https://github.com/AndrewHYi/parting-line) · [Candidate implementations](https://andrewyi.xyz/nr-fargate-lb-sign-research/candidates.html)
+Can your browser finish an upload when a different server signs the last part? Fork **Seep** and fill in three TypeScript methods. The assignment PR runs the same browser tests for everyone. Once yours passes, a second PR adds that exact commit to the demo site. Open **Candidate implementations** in the top navigation to run a submission, see the bytes it uploaded, or inspect its source and test results. The gallery runs in your browser and works between Fargate sessions. [Take the assignment](https://github.com/AndrewHYi/seep) · [Candidate implementations](https://andrewyi.xyz/nr-fargate-lb-sign-research/candidates.html)
 
 ## Test another uploader
 

@@ -2,7 +2,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readCandidates } from '../scripts/candidate-manifest.mjs';
 
-const upstream = 'https://github.com/AndrewHYi/parting-line';
+const upstream = 'https://github.com/AndrewHYi/seep';
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({

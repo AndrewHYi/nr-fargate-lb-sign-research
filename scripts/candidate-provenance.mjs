@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { shaPattern, validateCandidate } from './candidate-manifest.mjs';
 
-export const upstream = 'AndrewHYi/parting-line';
+export const upstream = 'AndrewHYi/seep';
 const upstreamPath = '/repos/' + upstream;
 const workflowPath = '.github/workflows/grade.yml';
 // Preserve previous approved blobs when reviewing a new upstream grader.
-const approvedWorkflows = new Set(['cbe3377dc96c2ec419897673c57695d39b163a8a']);
+const approvedWorkflows = new Set(['c0c32db44cc10bf336d1aba7041d5e0beaeeffe7']);
 
 async function github(path) {
   const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
