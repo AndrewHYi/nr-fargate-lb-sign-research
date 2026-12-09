@@ -119,8 +119,22 @@ test('Pages builds an empty gallery, then runs individual pinned submissions in 
   assert.equal(await page.getByRole('link', { name: 'Run upload demo' }).count(), 2);
   const requests = [];
   page.on('request', request => requests.push(request.url()));
-  await openCandidate(page, url, working);
   const start = page.getByRole('button', { name: 'Upload test image' });
+  const requested = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  await page.route('**/candidate-assets/demo.js', async route => {
+    requested.resolve();
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
+  const opening = openCandidate(page, url, working);
+  await requested.promise;
+  try {
+    assert.ok(await start.isDisabled(), 'Upload must wait for the module that handles the first click');
+  } finally {
+    release.resolve();
+    await opening;
+  }
   const events = page.locator('#receipts');
   await start.click();
   await events.getByText('Storage accepted part 1 ·', { exact: false }).waitFor();

@@ -150,6 +150,8 @@ addEventListener('message', event => {
   }
 });
 start.addEventListener('click', launch);
+start.disabled = false;
+status.textContent = 'Ready to upload.';
 cancel.addEventListener('click', () => {
   active.cancelling = true;
   cancel.disabled = true;
