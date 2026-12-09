@@ -88,7 +88,20 @@ Can your browser finish an upload when a different server signs the last part? F
 
 **Every S3 demo uploads the same test image, including stock EvaporateJS and the patched fork.** The browser proof hashes the visible source preview for every scenario, including failed and cancelled uploads. On every successful upload it also checks that the shared S3 link returns those exact bytes. [Original four demo image hashes](./docs/evidence/48136619723-1/public-image-check.json) · [Patched fork image hash and S3 readback](./docs/evidence/48159020671-1/evaporate-patched/public-walkthrough.json)
 
-**Before** identifies stock EvaporateJS, which combines task A’s credentials with task B’s signature when the signer changes. **After** identifies every uploader using the fixed signing API. Each task returns a complete presigned S3 URL with its own credentials and signature. When task B signs part 6, the browser uses B’s URL and S3 accepts the part.
+<a id="adopting-the-evaporatejs-patch"></a>
+
+### The backend change every After demo uses
+
+**In the Before demo**, stock EvaporateJS asks the server for a signature and builds the S3 request in the browser. When task B signs part 6, the browser still uses the access key ID and session token it got from task A. S3 rejects the request with `403 SignatureDoesNotMatch`. [Before signing handler](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/34294487c1ad7d575ea3a16e2ec88a2aa38cdf20/server/signer.js#L65-L104)
+
+**All five After demos use the same Fargate backend.** If your signing service currently returns only a signature, update it to support these four routes.
+
+1. `/start` opens a multipart upload in S3 and gives the browser the upload ID and object key.
+2. `/sign` returns a complete presigned S3 URL and checksum for each requested part. When task B signs part 6, its URL carries B’s credentials and signature together. The browser sends the bytes directly to that URL, and S3 accepts the part.
+3. `/complete` finishes the upload using the receipts (ETags) S3 returned for the parts.
+4. `/abort` tells S3 to discard the unfinished upload when the user cancels. [After upload handler](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/d7c44a113067ac76e491a40ad10937bf7c1c3830/server/uploads.js#L70-L174)
+
+The five uploaders below differ in how they send the parts. The Seep take-home exercises the same four routes with a signing and storage simulator in the browser.
 
 | Demo | What it demonstrates | How the browser sends the parts |
 | --- | --- | --- |
@@ -102,12 +115,9 @@ Open an uploader from the live session index or an app’s top navigation. Each 
 
 Ferrumist is an independent npm dependency installed from its public Git repository at a full commit SHA. Its own CI compiles the Wasm, compares the distributed bytes, and tests the package in Chromium and Firefox. The demo repository pins the dependency. The parent repository deploys the demos to Fargate and runs the S3 comparison. [Ferrumist source and install guide](https://github.com/AndrewHYi/ferrumist) · [Ferrumist package CI](https://github.com/AndrewHYi/ferrumist/actions/workflows/ci.yml) · [Demo dependency pin](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/package.json) · [Fargate deployment and proof](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/actions/workflows/proof.yml)
 
-### Adopting the EvaporateJS patch
+### Using that backend with EvaporateJS
 
-**If your signing endpoint returns only a signature, enabling the fork's `multipartEndpoint` requires a backend change.** You can use the signing service you already run for stock Evaporate.
-
-1. Have your existing backend return a complete presigned S3 URL for each requested part. This keeps the signing server's credentials and signature together. Evaporate sends the file bytes directly from the browser to S3.
-2. Implement the fork's `/start`, `/complete` and `/abort` routes alongside `/sign`. The fork also gives the backend responsibility for starting, completing and cancelling the multipart upload. [Backend endpoint contract](https://github.com/AndrewHYi/EvaporateJS/blob/fargate-presigned/README.md#implement-the-endpoint)
+Set `multipartEndpoint` in `Evaporate.create()` to the base URL of the backend above. The patched fork calls the four routes and uses each returned URL to upload the corresponding part. [Demo configuration](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/d7c44a113067ac76e491a40ad10937bf7c1c3830/implementations/evaporate-patched/index.js#L5-L12) · [Backend endpoint contract](https://github.com/AndrewHYi/EvaporateJS/blob/fargate-presigned/README.md#implement-the-endpoint)
 
 To compare the behavior, run **Before · EvaporateJS**, then **After · EvaporateJS Patched**. Callers still use `Evaporate.create()`, `add()` and `cancel()`. Presigned mode supports uploads within one browser session. Pause, resume and cross-reload recovery use the upstream signer mode. [Changes from upstream 2.1.4](https://github.com/AndrewHYi/EvaporateJS/compare/f9e103891f280e637dbc6e3d51dc5db7dcb8209b...19b4d6cc6465c78ac4d0101b38cf7adcd0460bac)
 
