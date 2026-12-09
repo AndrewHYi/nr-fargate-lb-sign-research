@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { compileCandidate } from '../scripts/candidate-compiler.mjs';
 import { readCandidates, validateCandidate, validateCandidates } from '../scripts/candidate-manifest.mjs';
-import { gradedSource, upstream } from '../scripts/candidate-provenance.mjs';
+import { gradedBrowserModule, upstream } from '../scripts/candidate-provenance.mjs';
 import { addSubmission, verifySubmissions } from '../scripts/candidate-submission.mjs';
 
 const commit = '1'.repeat(40);
@@ -58,7 +58,7 @@ function directory(t) {
 
 test('closed fork PR with newer HEAD, missing run PR array, and successful rerun retains its exact grade', async () => {
   const { get } = fixture();
-  assert.equal(await gradedSource(record, get), source);
+  assert.equal(await gradedBrowserModule(record, get), compileCandidate(source));
 });
 
 test('public job receipts remain accessible when a repository token cannot read another repo', async t => {
@@ -77,17 +77,30 @@ test('public job receipts remain accessible when a repository token cannot read 
     if (!options.headers.Authorization) anonymousReads++;
     return Response.json(await get(path));
   });
-  assert.equal(await gradedSource(record), source);
+  assert.equal(await gradedBrowserModule(record), compileCandidate(source));
   assert.equal(anonymousReads, 1);
+});
+
+test('reviewed library builds must reproduce the SHA-256 recorded by upstream CI', async () => {
+  const { data, get } = fixture();
+  data.grader.sha = '99ba3cdd1e60a295f157abc6ca93d3da1957765b';
+  const javascript = compileCandidate(source);
+  const digest = createHash('sha256').update(javascript).digest('hex');
+  await assert.rejects(gradedBrowserModule(record, get), /browser SHA-256/);
+  const receipt = { name: 'Graded browser SHA-256 ' + digest, ...success };
+  data.jobs.jobs[0].steps.push(receipt);
+  assert.equal(await gradedBrowserModule(record, get), javascript);
+  receipt.conclusion = 'skipped';
+  await assert.rejects(gradedBrowserModule(record, get), /browser SHA-256/);
 });
 
 test('a GitHub test merge must have the exact historical base and submitted head in order', async () => {
   const { data, get } = fixture();
   data.run.head_sha = merge;
   data.jobs.jobs[0].head_sha = merge;
-  assert.equal(await gradedSource(record, get), source);
+  assert.equal(await gradedBrowserModule(record, get), compileCandidate(source));
   data.merge.parents.reverse();
-  await assert.rejects(gradedSource(record, get), /run head/);
+  await assert.rejects(gradedBrowserModule(record, get), /run head/);
 });
 
 test('rejects provenance substitution, skipped grader, and changed source', async t => {
@@ -116,7 +129,7 @@ test('rejects provenance substitution, skipped grader, and changed source', asyn
     await t.test(name, async () => {
       const { data, get } = fixture();
       mutate(data);
-      await assert.rejects(gradedSource(record, get), error);
+      await assert.rejects(gradedBrowserModule(record, get), error);
     });
   }
 });
@@ -136,15 +149,27 @@ test('registers, compiles and verifies byte-for-byte without evaluating submitte
   await assert.rejects(verifySubmissions(dir, get), /does not match/);
 });
 
-test('compiler rejects imports, reference directives, missing export and type errors', () => {
+test('bundles the reviewed browser libraries into a reproducible standalone module', () => {
+  const usingLibraries = [
+    "import ky from 'ky';",
+    "import { nanoid } from 'nanoid';",
+    "import * as v from 'valibot';",
+    "export default class Upload { id() { return v.parse(v.string(), nanoid()); } client() { return typeof ky; } }"
+  ].join('\n');
+  const built = compileCandidate(usingLibraries);
+  assert.equal(compileCandidate(usingLibraries), built);
+  assert.doesNotMatch(built, /^import |from ["'](?:ky|valibot|nanoid)["']/m);
+});
+
+test('compiler rejects unreviewed imports, reference directives, missing export and type errors', () => {
   for (const code of [
     'import x from "remote"; export default x;', 'export * from "./other";', 'export default import("./other");',
     'type File = import("fs");', 'export default require("./other");',
     '/// <reference path="../other.ts"/>\nexport default 42;'
-  ]) assert.throws(() => compileCandidate(code), /self-contained/);
+  ]) assert.throws(() => compileCandidate(code), /reviewed|static imports|reference directives/);
   assert.throws(() => compileCandidate('export const value = 1'), /default export/);
   assert.throws(() => compileCandidate('export default interface A {}'), /default export/);
-  assert.throws(() => compileCandidate('// @ts-nocheck\nexport default true;'), /checking must stay enabled/);
+  assert.throws(() => compileCandidate('// @ts-nocheck\nexport default true;'), /type checking|checking must stay enabled/);
   assert.throws(() => compileCandidate('const x: string = 3; export default x;'), /compilation failed/);
 });
 

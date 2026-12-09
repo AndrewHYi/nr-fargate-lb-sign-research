@@ -65,6 +65,16 @@ async function verifyUpload(page) {
   assert.deepEqual(image, [4096, 3071]);
 }
 
+async function cancelAndVerifyCleanup(page) {
+  await page.getByRole('button', { name: 'Cancel upload' }).click();
+  await page.getByText('Upload cancelled. Local storage acknowledged the abort.').waitFor();
+  const receipts = await page.locator('#receipts').innerText();
+  assert.match(receipts, /abort acknowledged · 0 open uploads · 0 completed objects/i);
+  assert.match(receipts, /add\(\) rejected · AbortError/);
+  assert.match(receipts, /cancel\(\) resolved/);
+  assert.equal(await page.locator('#result').isVisible(), false);
+}
+
 test('Pages builds an empty gallery, then runs individual pinned submissions in an isolated browser', { timeout: 90_000 }, async t => {
   const checkout = await mkdtemp(path.join(os.tmpdir(), 'candidate-pages-'));
   t.after(() => rm(checkout, { recursive: true, force: true }));
@@ -111,7 +121,6 @@ test('Pages builds an empty gallery, then runs individual pinned submissions in 
   page.on('request', request => requests.push(request.url()));
   await openCandidate(page, url, working);
   const start = page.getByRole('button', { name: 'Upload test image' });
-  const cancel = page.getByRole('button', { name: 'Cancel upload' });
   const events = page.locator('#receipts');
   await start.click();
   await events.getByText('Storage accepted part 1 ·', { exact: false }).waitFor();
@@ -119,13 +128,7 @@ test('Pages builds an empty gallery, then runs individual pinned submissions in 
   const sandbox = page.frames().find(f => f.url().endsWith('/sandbox.html'));
   assert.equal(await sandbox.evaluate(() => self.origin), 'null');
   assert.match(await sandbox.locator('meta[http-equiv]').getAttribute('content'), /connect-src 'none'/);
-  await cancel.click();
-  await page.getByText('Upload cancelled. Local storage acknowledged the abort.').waitFor();
-  const cancelled = await events.innerText();
-  assert.match(cancelled, /abort acknowledged · 0 open uploads · 0 completed objects/i);
-  assert.match(cancelled, /add\(\) rejected · AbortError/);
-  assert.match(cancelled, /cancel\(\) resolved/);
-  assert.equal(await page.locator('#result').isVisible(), false);
+  await cancelAndVerifyCleanup(page);
 
   await verifyUpload(page);
 
@@ -141,7 +144,7 @@ test('Pages builds an empty gallery, then runs individual pinned submissions in 
 });
 
 const registered = readCandidates();
-test('every registered candidate completes an upload through its published Pages entry point', {
+test('every registered candidate completes and cancels an upload through its published Pages entry point', {
   skip: registered.length === 0 && 'No accepted submissions are registered.'
 }, async t => {
   const output = await mkdtemp(path.join(os.tmpdir(), 'registered-pages-'));
@@ -158,6 +161,9 @@ test('every registered candidate completes an upload through its published Pages
       await page.goto(url + 'candidates.html');
       await openCandidate(page, url, record);
       await verifyUpload(page);
+      await page.getByRole('button', { name: 'Upload test image' }).click();
+      await page.locator('#receipts').getByText(/Storage accepted part/).first().waitFor();
+      await cancelAndVerifyCleanup(page);
     });
   }
 });
