@@ -12,6 +12,72 @@ After a successful upload, click **Open uploaded image in S3**. You can share th
 
 Each byte-inspector tile previews the first 256 bytes of a part. Select it to see the file offset and hex sample. **Request log** shows the signer’s response followed by S3’s response. Expand **Request ID** on a signing response to match it to a Fargate log, or filter the browser console for `[upload trace]`. [CloudWatch walkthrough](./docs/deployment.md#trace-a-demo-request)
 
+## How the AWS demo is set up
+
+The browser makes two kinds of requests. It asks a Node.js server on Fargate for permission to upload a part, then sends the part itself straight to S3. All 36 MiB of the image travel on that second path.
+
+```mermaid
+flowchart TB
+    accTitle: Network paths for a public upload
+    accDescr: The browser reaches two Fargate tasks through API Gateway, a VPC link and an internal load balancer. It uploads the file parts directly to a private S3 bucket.
+    browser["Visitor’s browser"]
+    api["API Gateway<br/>Public HTTPS endpoint"]
+    subgraph vpc["Demo VPC · two Availability Zones"]
+        alb["Internal Application Load Balancer"]
+        a["First server<br/>Fargate task A"]
+        b["Second server<br/>Fargate task B"]
+        alb -->|"/a/ routes"| a
+        alb -->|"/b/ routes"| b
+    end
+    bucket[("Private S3 bucket")]
+    browser -->|"Page and signing requests"| api
+    api -->|"VPC link"| vpc
+    browser ==>|"File parts over HTTPS"| bucket
+    a -->|"Manage upload and session"| bucket
+    b -->|"Read upload state"| bucket
+```
+
+API Gateway forwards app requests through a VPC link to the internal load balancer. Behind it, two ECS services each keep one Fargate task running. Each task runs **both** apps in separate containers. The load balancer sends `/a/evaporate/*` to stock EvaporateJS on port 3000 and `/a/sublimate/*` to the server for all the After demos on port 3001. The same paths under `/b/` reach the second task. Both tasks assume the same IAM role, so either can sign an upload. Each gets its own temporary AWS credentials. [CloudFormation template](./infra/proof.yaml)
+
+The S3 bucket blocks public access. Its cross-origin (CORS) rules allow requests from the demo’s origin and expose the `ETag` that S3 returns for each accepted part. In the After demos, task A starts the multipart upload and tells S3 when to complete or abort it. Rehydrate also saves the upload ID and accepted part receipts in the bucket. A 45-minute HttpOnly cookie lets a new tab find that record and send just the missing parts. [Upload and resume API](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/858ee1e08fba596c54b7ffc102464a42f081e265/docs/http-api.md)
+
+### Follow the last 6 MiB
+
+For the stock EvaporateJS and Sublimate comparison, A signs parts 1–5 and B signs part 6. The routes force that switch on every run. In the AWS recording, **B returned HTTP 200 in both demos**. The difference shows up on the browser’s next request to S3.
+
+```mermaid
+sequenceDiagram
+    accTitle: What S3 receives for part six
+    accDescr: Stock EvaporateJS pairs the first server’s access key ID with the second server’s signature. S3 rejects it. Sublimate uses the complete link signed by the second server and S3 accepts the same part.
+    participant Web as Browser
+    participant A as First server (A)
+    participant B as Second server (B)
+    participant S3 as Amazon S3
+    alt Before · stock EvaporateJS
+        Web->>B: Sign part 6
+        B-->>Web: Signature from B
+        Web->>S3: Upload with A’s key ID and B’s signature
+        S3-->>Web: 403 SignatureDoesNotMatch
+    else After · Sublimate
+        Web->>A: Request the upload link for part 6
+        A-->>Web: 307 redirect to B
+        Web->>B: Follow redirect
+        B-->>Web: Signed URL and checksum for part 6
+        Web->>S3: Upload using that URL and checksum
+        S3-->>Web: 200 OK and ETag
+        Web->>A: Finish with all six ETags
+        A->>S3: Complete the multipart upload
+    end
+```
+
+Stock EvaporateJS keeps the access key ID it got from A at setup. Sublimate uses the complete URL that B signed with its own credentials. That URL is valid for 120 seconds. To show the difference live, select **Part 6** and compare the signing response and the S3 response in the **Request log**. [Stock S3 receipt](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/main/recordings/48142618958-1/cross.json) · [Sublimate S3 receipt](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/recordings/48142618958-1/success.json)
+
+### How the stack gets built and checked
+
+The AWS workflow provisions the stack with CloudFormation, builds the two app images and a browser test image from the pinned checkout, and pushes them to Amazon ECR. It runs Chromium in a third, short-lived Fargate task. The test downloads the completed image and compares its SHA-256 with the source. For cancellation, it checks S3 for both a finished object and an open multipart upload. In a private run, Chromium opens the internal load balancer directly. In a public session it uses API Gateway, and a second check exercises the public URL from outside the VPC before the workflow publishes the links. [Deployment and teardown](./docs/deployment.md) · [AWS workflow](./.github/workflows/proof.yml)
+
+To run the same comparison on a laptop, run `./proof/compatible/run.sh --interactive` from a recursive checkout. It starts the two servers and a local MinIO instance, then prints the demo links. [Local setup](./proof/compatible/README.md)
+
 ## Test another uploader
 
 **Every demo uploads the same test image, including stock EvaporateJS and the patched fork.** The browser proof hashes the visible source preview for every scenario, including failed and cancelled uploads. On every successful upload it also checks that the shared S3 link returns those exact bytes. [Original four demo image hashes](./docs/evidence/48136619723-1/public-image-check.json) · [Patched fork image hash and S3 readback](./docs/evidence/48159020671-1/evaporate-patched/public-walkthrough.json)
