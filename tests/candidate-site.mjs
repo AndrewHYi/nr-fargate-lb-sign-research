@@ -104,8 +104,8 @@ test('Pages builds an empty gallery, then runs individual pinned submissions in 
     'https://github.com/AndrewHYi/seep');
   assert.equal(await page.getByRole('link', { name: 'Run upload demo' }).count(), 0);
 
-  const working = { id: 'seep-no-dependencies', label: 'Serial & fixture', repository: 'example/serial', commit: '858681051efa0a0c8e260f5a820e03cd6005adc3', pullRequest: 1, runId: 21 };
-  const broken = { id: 'local-bad', label: 'Missing receipt', repository: 'example/bad', commit: 'b'.repeat(40), pullRequest: 2, runId: 22 };
+  const working = { id: 'seep-no-dependencies', label: 'Serial & fixture', repository: 'example/serial', commit: 'a'.repeat(40), pullRequest: 1, runId: 21 };
+  const broken = { id: 'seep-with-libraries', label: 'Missing receipt', repository: 'example/bad', commit: 'b'.repeat(40), pullRequest: 2, runId: 22 };
   // The checked-in serial adapter is a real fetch client. Inline its one
   // constant to match the take-home's self-contained module contract.
   const serial = 'crypto.randomUUID();\n' + (await readFile(path.join(root, 'demos/sublimate/implementations/serial-fetch/index.js'), 'utf8'))
@@ -146,9 +146,15 @@ test('Pages builds an empty gallery, then runs individual pinned submissions in 
 
   await verifyUpload(page);
 
-  await page.goto(url + 'candidates/capillary-handmade/' + working.commit + '/');
-  await page.waitForURL(url + 'candidates/' + working.id + '/' + working.commit + '/', { timeout: 3000 });
-  await page.getByRole('heading', { name: working.label, exact: true }).waitFor();
+  for (const [bookmark, candidate] of [
+    ['capillary-handmade/858681051efa0a0c8e260f5a820e03cd6005adc3/', working],
+    ['seep-no-dependencies/858681051efa0a0c8e260f5a820e03cd6005adc3/', working],
+    ['seep-with-libraries/f5ad3c16085dbbb48b0589eee03155f4c7b4b450/', broken],
+  ]) {
+    await page.goto(url + 'candidates/' + bookmark);
+    await page.waitForURL(url + 'candidates/' + candidate.id + '/' + candidate.commit + '/');
+    await page.getByRole('heading', { name: candidate.label, exact: true }).waitFor();
+  }
 
   await page.getByRole('link', { name: 'Candidate implementations' }).click();
   await openCandidate(page, url, broken);
