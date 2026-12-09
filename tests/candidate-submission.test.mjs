@@ -18,7 +18,7 @@ const sourceBytes = Buffer.from(source);
 const blob = createHash('sha1').update('blob ' + sourceBytes.length + '\0').update(sourceBytes).digest('hex');
 const root = '/repos/' + upstream;
 const path = '.github/workflows/grade.yml';
-const grader = 'c0c32db44cc10bf336d1aba7041d5e0beaeeffe7';
+const grader = 'c5bff54690334efba1a16ea4b2891d4245adb7bf';
 const success = { status: 'completed', conclusion: 'success' };
 const endpoints = {
   pr: root + '/pulls/7', run: root + '/actions/runs/19', workflow: root + '/actions/workflows/grade.yml',

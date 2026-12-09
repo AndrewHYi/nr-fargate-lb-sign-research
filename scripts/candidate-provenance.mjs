@@ -5,7 +5,7 @@ export const upstream = 'AndrewHYi/seep';
 const upstreamPath = '/repos/' + upstream;
 const workflowPath = '.github/workflows/grade.yml';
 // Preserve previous approved blobs when reviewing a new upstream grader.
-const approvedWorkflows = new Set(['c0c32db44cc10bf336d1aba7041d5e0beaeeffe7']);
+const approvedWorkflows = new Set(['c5bff54690334efba1a16ea4b2891d4245adb7bf']);
 
 async function github(path) {
   const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
