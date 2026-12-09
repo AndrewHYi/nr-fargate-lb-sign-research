@@ -146,22 +146,7 @@ export async function runCase(browser, directory, scenario, options) {
     await checkSourceImage(page);
     await checkNoImageLink(page);
     if (label) await page.waitForTimeout(1200);
-    const cancelReady = scenario === 'cancel' ? Promise.all([page.waitForResponse(response => {
-      const u = new URL(response.url());
-      return !!storageKey(u) && response.request().method() === 'PUT' &&
-        u.searchParams.get('partNumber') === '1' && response.status() === 200;
-    }), page.waitForRequest(request => {
-      const url = new URL(request.url());
-      return !!storageKey(url) && request.method() === 'PUT' && Number(url.searchParams.get('partNumber')) > 1;
-    })]) : undefined;
-    // Attach a handler immediately, including when the upload fails before the first PUT.
-    cancelReady?.catch(() => {});
     await page.getByTestId('start').click();
-    if (cancelReady) {
-      await cancelReady;
-      await checkNoImageLink(page);
-      await page.getByTestId('cancel').click();
-    }
     const terminal = {control: 'complete', cross: 'failed', success: 'complete', cancel: 'cancelled'}[scenario];
     await page.waitForFunction(() => ['complete', 'failed', 'cancelled'].includes(
       document.querySelector('[data-testid="status"]')?.textContent?.trim()), undefined, {timeout: 180_000});

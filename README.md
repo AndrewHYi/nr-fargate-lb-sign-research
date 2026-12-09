@@ -2,13 +2,15 @@
 
 **[Run the live demos](https://github.com/AndrewHYi/nr-fargate-lb-sign-research/blob/live-fargate/README.md)** · [Before · EvaporateJS source](https://github.com/AndrewHYi/evaporate-fargate-demo) · [After · Sublimate source](https://github.com/AndrewHYi/sublimate-fargate-demo) · [After · Serial Fetch source](https://github.com/AndrewHYi/sublimate-fargate-demo/tree/main/implementations/serial-fetch) · [After · Ferrumist source](https://github.com/AndrewHYi/ferrumist) · [After · EvaporateJS Patched source](https://github.com/AndrewHYi/EvaporateJS/tree/fargate-presigned) · [Sublimate browser library](https://github.com/AndrewHYi/sublimate) · [Add an implementation](./docs/add-an-implementation.md)
 
-## Try the signer handoff
+## What happens when a different server signs the last part?
 
-The live session page lists the public AWS demos and their closing time. Open **Before · EvaporateJS**, select **Part 6**, and click **Upload test image**. Then choose any **After** link in the top navigation and repeat the upload. Every demo uploads `vapor-test-card.bmp` to Amazon S3 in Ohio. It is a 36 MiB bitmap with six numbered color bands. The internal load balancer routes signing requests to Fargate task A or B. Task B signs part 6 in every handoff case. The tasks share an IAM role and receive distinct temporary credentials.
+A busy app runs on several servers so they can share the work. Each server can give the browser permission to upload, and each has its own temporary ID. The demos deliberately switch servers for the last part of a file so you can see whether the upload still works. In the logs, the first server is task A and the second is task B.
 
-After a successful upload, click **Open uploaded image in S3**. You can share that direct, read-only S3 link or open it in a private browser window without an AWS account. It works for up to 15 minutes. Failed and cancelled uploads leave no image link.
+The live session page lists the public AWS demos and their closing time. Open **Before · EvaporateJS**, select **Part 6**, and click **Upload test image**. Then choose any **After** link in the top navigation and repeat the upload. Every demo uploads `vapor-test-card.bmp` to Amazon S3 in Ohio. It is a 36 MiB bitmap with six numbered color bands.
 
-Each byte-inspector tile previews the first 256 bytes of a part. Select it to see the file offset and hex sample. **Developer trace** shows the signer’s response followed by S3’s response. Expand **Request ID** on a signing response to match it to a Fargate log, or filter the browser console for `[upload trace]`. [CloudWatch walkthrough](./docs/deployment.md#trace-a-demo-request)
+After a successful upload, click **Open uploaded image in S3**. You can share that direct, read-only S3 link or open it in a private browser window without an AWS account. It works for up to 15 minutes. To try cancellation, select **Cancel after one part uploads** in any **After** demo, then click **Start cancellation demo**. The demo stops as soon as storage accepts a part and discards the unfinished image.
+
+Each byte-inspector tile previews the first 256 bytes of a part. Select it to see the file offset and hex sample. **Request log** shows the signer’s response followed by S3’s response. Expand **Request ID** on a signing response to match it to a Fargate log, or filter the browser console for `[upload trace]`. [CloudWatch walkthrough](./docs/deployment.md#trace-a-demo-request)
 
 ## Test another uploader
 

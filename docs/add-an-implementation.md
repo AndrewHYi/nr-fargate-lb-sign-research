@@ -63,7 +63,7 @@ The protected parent `verify` job runs the same gate on the pinned revision. The
 
 ## Run the demo and inspect receipts
 
-From the parent checkout, launch the interactive server and choose the new module in the top navigation. The deterministic URL for this example is `/a/sublimate/?scenario=success&implementation=team-uploader`. Choose **Cancel during upload** to run the other case.
+From the parent checkout, launch the interactive server and choose the new module in the top navigation. The deterministic URL for this example is `/a/sublimate/?scenario=success&implementation=team-uploader`. Choose **Cancel after one part uploads** and click **Start cancellation demo**. It cancels automatically.
 
 ```sh
 ./proof/compatible/run.sh --candidate-worktree --interactive

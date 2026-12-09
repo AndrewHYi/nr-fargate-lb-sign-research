@@ -35,25 +35,25 @@ async function checkSixthPart(page, scenario, region, implementation) {
   await page.getByTestId('status').getByText(cross ? 'failed' : 'complete', {exact: true}).waitFor();
   const receipt = page.getByRole('table', {name: 'Upload events'}).getByRole('row')
     .filter({hasText: 'S3 PUT response'}).filter({hasText: 'Part 6'}).last();
-  assert.match(await receipt.innerText(), /Task B/);
+  assert.match(await receipt.innerText(), /Second server/);
   assert.ok((await receipt.innerText()).includes('HTTP ' + part.status()));
   if (cross) {
     await checkNoImageLink(page);
     assert.match(await receipt.innerText(), /SignatureDoesNotMatch/);
-    assert.match(await page.getByTestId('credentials').innerText(), /Browser credentials: task A · Part 6 signer: task B/);
+    assert.equal(await page.getByTestId('credentials').innerText(), 'The browser got its ID from the first server. The second server signed part 6.');
   } else {
     if (implementation) {
       const rows = page.getByTestId('tasks').getByRole('row');
       const accepted = async task => {
-        const row = rows.filter({has: page.getByRole('rowheader', {name: 'Task ' + task, exact: true})});
+        const row = rows.filter({has: page.getByRole('rowheader', {name: task, exact: true})});
         const text = await row.getByRole('cell').nth(1).innerText();
         return text.match(/\d+/g)?.map(Number) ?? [];
       };
-      const a = await accepted('A'), b = await accepted('B');
+      const a = await accepted('First server'), b = await accepted('Second server');
       assert.ok(a.length && b.includes(6), 'Expected both signers and an accepted B-signed sixth PUT');
       assert.deepEqual(new Set([...a, ...b]), new Set([1, 2, 3, 4, 5, 6]));
     } else {
-      assert.match(await page.getByRole('row', {name: 'Task B 6 6'}).innerText(), /Task B\s+6\s+6/);
+      assert.match(await page.getByRole('row', {name: 'Second server 6 6'}).innerText(), /Second server\s+6\s+6/);
     }
     assert.equal(await page.getByTestId('outcome').innerText(), 'resolved');
     await checkedImplementation(page, implementation);
@@ -68,40 +68,21 @@ async function checkSixthPart(page, scenario, region, implementation) {
 
 async function checkCancellation(page, origin, region, implementation) {
   const url = origin + demoPath({scenario: 'cancel', implementation});
-  await page.getByLabel('Scenario', {exact: true}).selectOption('cancel');
+  await page.getByLabel('Scenario', {exact: true}).selectOption({label: 'Cancel after one part uploads'});
   await page.waitForURL(url);
-  // Leave the first accepted part in an open multipart upload while the user cancels.
-  let release;
-  const held = new Promise(resolve => { release = resolve; });
-  const holdPart = async route => {
-    if (route.request().method() === 'PUT' && Number(new URL(route.request().url()).searchParams.get('partNumber')) > 1) {
-      await held;
-      return route.abort().catch(() => {});
-    }
-    return route.continue();
-  };
-  await page.route('**/*', holdPart);
-  try {
-    const [first] = await Promise.all([
-      page.waitForResponse(res => isPart(res, 1)),
-      page.waitForRequest(req => req.method() === 'PUT' && Number(new URL(req.url()).searchParams.get('partNumber')) > 1),
-      page.getByTestId('start').click(),
-    ]);
-    await checkStorage(first, 200, region);
-    await checkNoImageLink(page);
-    const [abort] = await Promise.all([
-      page.waitForResponse(res => res.request().method() === 'POST' && res.url() === origin + '/a/sublimate/api/cancel/abort'),
-      page.getByTestId('cancel').click(),
-    ]);
-    assert.equal(abort.status(), 200);
-    await page.getByTestId('status').getByText('cancelled', {exact: true}).waitFor();
-    assert.equal(await page.getByTestId('outcome').innerText(), 'rejected');
-    await checkedImplementation(page, implementation);
-    await checkNoImageLink(page);
-  } finally {
-    release();
-    await page.unroute('**/*', holdPart);
-  }
+  const [first, abort] = await Promise.all([
+    page.waitForResponse(res => res.request().method() === 'PUT' && new URL(res.url()).searchParams.has('partNumber') && res.ok()),
+    page.waitForResponse(res => res.request().method() === 'POST' && res.url() === origin + '/a/sublimate/api/cancel/abort'),
+    page.getByRole('button', {name: 'Start cancellation demo'}).click(),
+  ]);
+  await checkStorage(first, 200, region);
+  assert.equal(abort.status(), 200);
+  await page.getByTestId('status').getByText('cancelled', {exact: true}).waitFor();
+  const progress = Number(await page.getByTestId('progress').getAttribute('value'));
+  assert.ok(progress > 0 && progress < 100, 'Cancellation should show a partially uploaded image');
+  assert.equal(await page.getByTestId('outcome').innerText(), 'rejected');
+  await checkedImplementation(page, implementation);
+  await checkNoImageLink(page);
 }
 
 // Give the second tab only the browser context's cookies. Keep the first page closed.

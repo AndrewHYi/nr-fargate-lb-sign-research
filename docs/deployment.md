@@ -26,7 +26,7 @@ To publish updated demo apps during an open session, merge the new demo pins int
 
 Open any live demo and select a part in the byte inspector. Each tile maps the first 256 bytes of that part to grayscale. The hex row shows the first 16 bytes and their offset in the same file sent to S3.
 
-Click **Upload test image** and follow **Developer trace**. Filter the browser console for `[upload trace]` or inspect `window.proof.trace`. Expand **Request ID** on a signing or lifecycle API response to copy the ID. It matches one structured event in the Fargate task log. The browser captures the HTTP result for direct S3 requests.
+Click **Upload test image** and follow **Request log**. Filter the browser console for `[upload trace]` or inspect `window.proof.trace`. Expand **Request ID** on a signing or lifecycle API response to copy the ID. It matches one structured event in the Fargate task log. The browser captures the HTTP result for direct S3 requests.
 
 With access to the proof stack, open its **Logs** resource in CloudFormation and select the log group in CloudWatch Logs Insights. Copy the request ID from the browser into this query.
 

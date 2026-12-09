@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Watch EvaporateJS and Sublimate upload the same file through two signing tasks. Compare the response when part six moves to task B.">
-  <title>When the signing task changes | Sublimate</title>
+  <meta name="description" content="Two servers help upload one image. See why the original uploader fails on the last part and how a signed link lets it finish.">
+  <title>When a different server signs the last part | Sublimate</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,32 +18,32 @@
     </nav>
   </header>
   <main>
-    <h1>When the load balancer<br>switches signing tasks</h1>
-    <p class="intro">Two tasks have the same storage permissions and different temporary credentials. Watch what happens to the same 36 MiB file when task B signs the sixth part. In the live demos, choose Before to see stock EvaporateJS fail at the handoff. Choose any After link to upload the same test image with a complete URL from the signing task and open the result in Amazon S3.</p>
+    <h1>What if a different server<br>signs the last part?</h1>
+    <p class="intro">A busy app can run on several servers. Each has its own ID and can give your browser permission to upload. In these demos your browser sends one image in six parts. A second server signs the last part. Choose Before to see why the original uploader gets stuck, or After to watch it finish.</p>
     <p class="environment">{{ENVIRONMENT}}</p>
     <section class="comparison" aria-label="Before and after the signing change">
       <article id="before" class="before">
         <h2><span>Before</span> EvaporateJS 2.1.4</h2>
         <h3>Part 6 rejected</h3>
-        <p>The browser keeps task A’s credential. Task B returns a signature, then storage rejects the PUT with <code>403 SignatureDoesNotMatch</code>.</p>
+        <p>The browser sends the first server’s ID with the second server’s signature. Storage rejects that combination with <code>403 SignatureDoesNotMatch</code>.</p>
         <video controls playsinline preload="metadata"{{crossPoster}} aria-label="Before. EvaporateJS receives a signature error on part six" aria-describedby="before-receipt"><source src="cross.webm" type="video/webm"><a href="cross.webm">Download Evaporate recording</a></video>
-        <p id="before-receipt" class="receipt"><b>Parts 1–5</b> A · 200 <b>Part 6</b> B · 403</p>
+        <p id="before-receipt" class="receipt"><b>Parts 1–5</b> First server · 200 <b>Part 6</b> Second server · 403</p>
         <a class="data" href="cross.json">Inspect Evaporate’s storage responses ↗</a>
       </article>
       <article id="after" class="after">
         <h2><span>After</span> Sublimate</h2>
         <h3>Part 6 accepted</h3>
-        <p>Task B returns a URL with its own credential and signature. Storage accepts part 6 and the backend completes the upload.</p>
+        <p>The second server puts its own ID and signature in one link. The browser uses that link, and storage accepts the last part.</p>
         <video controls playsinline preload="metadata"{{successPoster}} aria-label="After. Sublimate completes the six-part upload" aria-describedby="after-receipt"><source src="success.webm" type="video/webm"><a href="success.webm">Download Sublimate recording</a></video>
-        <p id="after-receipt" class="receipt"><b>Parts 1–5</b> A · 200 <b>Part 6</b> B · 200</p>
+        <p id="after-receipt" class="receipt"><b>Parts 1–5</b> First server · 200 <b>Part 6</b> Second server · 200</p>
         <a class="data" href="success.json">Inspect Sublimate’s storage responses ↗</a>
       </article>
     </section>
     <section class="checks" id="controls">
       <div>
         <h2>Control runs</h2>
-        <p>Stock Evaporate completes all six parts when A signs throughout. Cancelling Sublimate after its first accepted part leaves zero completed objects and zero open multipart uploads.</p>
-        <ul><li><a href="control.webm">Watch the single-task control</a> · <a href="control.json">Receipt</a></li>
+        <p>Stock Evaporate completes all six parts when one server signs every part. Cancelling Sublimate after its first accepted part leaves zero completed objects and zero open multipart uploads.</p>
+        <ul><li><a href="control.webm">Watch one server sign all six parts</a> · <a href="control.json">Receipt</a></li>
         <li><a href="cancel.webm">Watch cancellation</a> · <a href="cancel.json">Receipt</a></li></ul>
       </div>
       <div>
