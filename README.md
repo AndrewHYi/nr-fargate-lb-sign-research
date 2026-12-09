@@ -78,6 +78,10 @@ The AWS workflow provisions the stack with CloudFormation, builds the two app im
 
 To run the same comparison on a laptop, run `./proof/compatible/run.sh --interactive` from a recursive checkout. It starts the two servers and a local MinIO instance, then prints the demo links. [Local setup](./proof/compatible/README.md)
 
+## Try the take-home
+
+Can your browser finish an upload when a different server signs the last part? Fork **Parting Line** and fill in three TypeScript methods. The assignment PR runs the same browser tests for everyone. Once yours passes, a second PR adds that exact commit to the demo site. Open **Candidate implementations** in the top navigation to run a submission, see the bytes it uploaded, or inspect its source and test results. The gallery runs in your browser and works between Fargate sessions. [Take the assignment](https://github.com/AndrewHYi/parting-line) · [Candidate implementations](https://andrewyi.xyz/nr-fargate-lb-sign-research/candidates.html)
+
 ## Test another uploader
 
 **Every demo uploads the same test image, including stock EvaporateJS and the patched fork.** The browser proof hashes the visible source preview for every scenario, including failed and cancelled uploads. On every successful upload it also checks that the shared S3 link returns those exact bytes. [Original four demo image hashes](./docs/evidence/48136619723-1/public-image-check.json) · [Patched fork image hash and S3 readback](./docs/evidence/48159020671-1/evaporate-patched/public-walkthrough.json)
