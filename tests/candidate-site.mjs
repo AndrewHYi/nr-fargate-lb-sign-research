@@ -98,7 +98,7 @@ test('Pages builds an empty gallery, then runs individual pinned submissions in 
   const broken = { id: 'local-bad', label: 'Missing receipt', repository: 'example/bad', commit: 'b'.repeat(40), pullRequest: 2, runId: 22 };
   // The checked-in serial adapter is a real fetch client. Inline its one
   // constant to match the take-home's self-contained module contract.
-  const serial = (await readFile(path.join(root, 'demos/sublimate/implementations/serial-fetch/index.js'), 'utf8'))
+  const serial = 'crypto.randomUUID();\n' + (await readFile(path.join(root, 'demos/sublimate/implementations/serial-fetch/index.js'), 'utf8'))
     .replace("import { PART_SIZE } from '../../fixture.js';", 'const PART_SIZE = 6 * 1024 * 1024;');
   for (const [record, source] of [[working, serial], [broken, serial.replace("put.headers.get('ETag')", "'wrong receipt'")]]) {
     await writeFile(path.join(submissions, record.id + '.json'), JSON.stringify(record));

@@ -5,12 +5,20 @@ export const upstream = 'AndrewHYi/parting-line';
 const upstreamPath = '/repos/' + upstream;
 const workflowPath = '.github/workflows/grade.yml';
 // Preserve previous approved blobs when reviewing a new upstream grader.
-const approvedWorkflows = new Set(['fa1d3a5d11939ccdcef669f7e6bb28caf3da0d92']);
+const approvedWorkflows = new Set(['cbe3377dc96c2ec419897673c57695d39b163a8a']);
 
 async function github(path) {
   const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
   if (process.env.GH_TOKEN) headers.Authorization = 'Bearer ' + process.env.GH_TOKEN;
-  const response = await fetch('https://api.github.com' + path, { headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+  const request = () => fetch('https://api.github.com' + path, { headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+  let response = await request();
+  // A repository-scoped Actions token can lack access to another public
+  // repository's jobs. Those same public receipts also allow anonymous reads.
+  if (headers.Authorization && response.status === 403 &&
+      (await response.clone().json()).message?.includes('not accessible by integration')) {
+    delete headers.Authorization;
+    response = await request();
+  }
   if (!response.ok) throw new Error('GitHub request failed (' + response.status + '): ' + path);
   return response.json();
 }

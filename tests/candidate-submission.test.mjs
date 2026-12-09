@@ -18,7 +18,7 @@ const sourceBytes = Buffer.from(source);
 const blob = createHash('sha1').update('blob ' + sourceBytes.length + '\0').update(sourceBytes).digest('hex');
 const root = '/repos/' + upstream;
 const path = '.github/workflows/grade.yml';
-const grader = 'fa1d3a5d11939ccdcef669f7e6bb28caf3da0d92';
+const grader = 'cbe3377dc96c2ec419897673c57695d39b163a8a';
 const success = { status: 'completed', conclusion: 'success' };
 const endpoints = {
   pr: root + '/pulls/7', run: root + '/actions/runs/19', workflow: root + '/actions/workflows/grade.yml',
@@ -59,6 +59,26 @@ function directory(t) {
 test('closed fork PR with newer HEAD, missing run PR array, and successful rerun retains its exact grade', async () => {
   const { get } = fixture();
   assert.equal(await gradedSource(record, get), source);
+});
+
+test('public job receipts remain accessible when a repository token cannot read another repo', async t => {
+  const { get } = fixture();
+  const previous = process.env.GH_TOKEN;
+  process.env.GH_TOKEN = 'fixture-token';
+  t.after(() => { if (previous === undefined) delete process.env.GH_TOKEN; else process.env.GH_TOKEN = previous; });
+  let anonymousReads = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const parsed = new URL(url);
+    assert.equal(parsed.origin, 'https://api.github.com');
+    const path = parsed.pathname + parsed.search;
+    if (path === endpoints.jobs && options.headers.Authorization) {
+      return Response.json({ message: 'Resource not accessible by integration' }, { status: 403 });
+    }
+    if (!options.headers.Authorization) anonymousReads++;
+    return Response.json(await get(path));
+  });
+  assert.equal(await gradedSource(record), source);
+  assert.equal(anonymousReads, 1);
 });
 
 test('a GitHub test merge must have the exact historical base and submitted head in order', async () => {

@@ -1,4 +1,4 @@
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { compileCandidate } from './candidate-compiler.mjs';
@@ -21,19 +21,19 @@ export async function addSubmission(record, directory = submissionsDirectory, ge
   const javascript = compileCandidate(await gradedSource(record, get));
   const path = join(directory, record.id + '.js');
   const json = join(directory, record.id + '.json');
-  writeFileSync(path, javascript, { flag: 'wx' });
+  const created = new Map();
+  let complete = false;
   try {
-    writeFileSync(json, JSON.stringify(record, null, 2) + '\n', { flag: 'wx' });
-  } catch (error) {
-    unlinkSync(path);
-    throw error;
-  }
-  try {
+    for (const file of [path, json]) created.set(file, openSync(file, 'wx'));
+    writeFileSync(created.get(path), javascript);
+    writeFileSync(created.get(json), JSON.stringify(record, null, 2) + '\n');
     readCandidates(directory);
-  } catch (error) {
-    unlinkSync(json);
-    unlinkSync(path);
-    throw error;
+    complete = true;
+  } finally {
+    for (const [file, descriptor] of created) {
+      closeSync(descriptor);
+      if (!complete) unlinkSync(file);
+    }
   }
 }
 

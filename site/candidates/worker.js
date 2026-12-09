@@ -7,6 +7,16 @@ addEventListener('message', async event => {
   let sequence = 0;
   let client;
 
+  // Chromium omits randomUUID in an opaque-origin worker. Keep request IDs
+  // available there using the same cryptographically random v4 format.
+  crypto.randomUUID ??= () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  };
+
   function send(type, fields = {}) { port.postMessage({ type, ...fields }); }
   function request(request, body, url) {
     request.signal.throwIfAborted();
@@ -27,7 +37,7 @@ addEventListener('message', async event => {
 
   self.fetch = async (resource, init) => {
     const input = new Request(resource, init);
-    const body = input.body ? await input.blob() : null;
+    const body = ['GET', 'HEAD'].includes(input.method) ? null : await input.blob();
     let url = input.url;
     let result = await request(input, body, url);
     let redirected = false;
