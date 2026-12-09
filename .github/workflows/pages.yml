@@ -16,6 +16,15 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --prefix candidates --ignore-scripts
+      - name: Verify candidate grades before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/candidate-submission.mjs verify
       - run: node site/build.mjs "$RUNNER_TEMP/comparison"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
         with:

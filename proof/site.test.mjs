@@ -13,6 +13,9 @@ test('Pages publishes one complete imported Fargate run and rejects mixed eviden
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comparison-site-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   await cp(path.join(root, 'site'), path.join(dir, 'site'), {recursive: true});
+  await mkdir(path.join(dir, 'scripts'));
+  await cp(path.join(root, 'scripts/candidate-manifest.mjs'), path.join(dir, 'scripts/candidate-manifest.mjs'));
+  await mkdir(path.join(dir, 'candidates/submissions'), { recursive: true });
   await mkdir(path.join(dir, 'proof'));
   for (const file of ['evidence.mjs', 'import.mjs']) {
     await cp(path.join(root, 'proof', file), path.join(dir, 'proof', file));
