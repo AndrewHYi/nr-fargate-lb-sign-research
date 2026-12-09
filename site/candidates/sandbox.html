@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Isolated upload worker</title>
+<script>
+  // Only the trusted launcher runs in the frame. The candidate runs in a
+  // dedicated worker with the frame's opaque origin and inherited network CSP.
+  addEventListener('message', function launch(event) {
+    if (event.source !== parent || !event.ports[0]) return;
+    removeEventListener('message', launch);
+    const { bridge, source, file, endpoint } = event.data;
+    const port = event.ports[0];
+    const workerUrl = URL.createObjectURL(new Blob([bridge], { type: 'text/javascript' }));
+    const worker = new Worker(workerUrl);
+    worker.onerror = () => parent.postMessage('candidate-worker-error', '*');
+    worker.postMessage({ source, file, endpoint }, [port]);
+  });
+</script>
