@@ -6,7 +6,7 @@
 
 ## What happens when a different server signs the last part?
 
-A busy app runs on several servers so they can share the work. Each server can give the browser permission to upload, and each has its own temporary ID. The demos deliberately switch servers for the last part of a file so you can see whether the upload still works. In the logs, the first server is task A and the second is task B.
+A busy app runs on several servers so they can share the work. Each server can give the browser permission to upload, and each has its own temporary ID. The demos deliberately switch servers for the last part of a file so you can see whether the upload still works. In the logs, the first server is task A and the second is task B. [Why S3 can reject the upload](#why-an-s3-upload-can-fail-when-a-different-server-signs-it)
 
 The live session page lists the public AWS demos and their closing time. Open **Before · EvaporateJS**, select **Part 6**, and click **Upload test image**. Then choose any **After** link in the top navigation and repeat the upload. The Before and After uploaders send `vapor-test-card.bmp` to Amazon S3 in Ohio. It is a 36 MiB bitmap with six numbered color bands.
 
@@ -43,7 +43,55 @@ API Gateway forwards app requests through a VPC link to the internal load balanc
 
 The S3 bucket blocks public access. Its cross-origin (CORS) rules allow requests from the demo’s origin and expose the `ETag` that S3 returns for each accepted part. In the After demos, task A starts the multipart upload and tells S3 when to complete or abort it. Rehydrate also saves the upload ID and accepted part receipts in the bucket. A 45-minute HttpOnly cookie lets a new tab find that record and send just the missing parts. [Upload and resume API](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/858ee1e08fba596c54b7ffc102464a42f081e265/docs/http-api.md)
 
-### Follow the last 6 MiB
+### How the stack gets built and checked
+
+The AWS workflow provisions the stack with CloudFormation, builds the two app images and a browser test image from the pinned checkout, and pushes them to Amazon ECR. It runs Chromium in a third, short-lived Fargate task. The test downloads the completed image and compares its SHA-256 with the source. For cancellation, it checks S3 for both a finished object and an open multipart upload. In a private run, Chromium opens the internal load balancer directly. In a public session it uses API Gateway, and a second check exercises the public URL from outside the VPC before the workflow publishes the links. [Deployment and teardown](./docs/deployment.md) · [AWS workflow](./.github/workflows/proof.yml)
+
+To run the same comparison on a laptop, run `./proof/compatible/run.sh --interactive` from a recursive checkout. It starts the two servers and a local MinIO instance, then prints the demo links. [Local setup](./proof/compatible/README.md)
+
+## Why an S3 upload can fail when a different server signs it
+
+Two servers can have permission to upload to the same S3 bucket and still produce signatures that aren’t interchangeable. That matters when a browser gets an access key ID from one server, then asks another server to sign an upload request. Both servers can do their jobs successfully. S3 can still reject the upload.
+
+### What the browser needs to send
+
+An **access key ID** tells AWS which credentials to use when checking a signature. The matching **secret access key** lets its holder sign new requests, which is why a backend that signs on behalf of a browser keeps the secret to itself. Temporary credentials also include a **session token** that must travel with the request. Long-lived IAM user keys use an ID and secret without a session token. [AWS credential fields](https://docs.aws.amazon.com/STS/latest/APIReference/API_Credentials.html) · [IAM user access keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html)
+
+A signature applies to a specific request. Say the browser wants to upload part 3 of `reports/june.pdf`. The signer can bind the signature to the `PUT` method, the bucket and object key, the multipart upload ID, the part number, and a checksum header. Change `partNumber=3` to `partNumber=4` and S3 calculates a different signature. Send different bytes with the original checksum and the checksum check fails. The browser has enough information to upload that part without gaining the ability to sign another one. [How AWS calculates a signature](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html)
+
+### Where the access key ID comes from
+
+Stock EvaporateJS accepts the ID as `aws_key` when the application configures the uploader. There are a few ways to supply it:
+
+| Setup | What happens |
+|---|---|
+| Fixed ID in the frontend | The application puts the access key **ID** in its frontend configuration. The backend holds the matching **secret**. |
+| Fixed ID on the backend | An application endpoint such as `/config` returns the configured ID. The browser uses it the same way. |
+| Fargate task role | AWS issues an ID, secret, and session token together for each task’s role session. The backend’s AWS SDK retrieves and reuses that set until it refreshes. Two tasks can share an IAM role and still have different IDs and secrets. |
+
+`/config` is an application choice. EvaporateJS doesn’t fetch it automatically. The application reads the response, passes the ID to EvaporateJS, and supplies the `x-amz-security-token` header when it has temporary credentials. [EvaporateJS setup guide](https://github.com/TTLabs/EvaporateJS/wiki/Quick-Start-Guide) · [ECS task roles](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html)
+
+### How a valid signature ends up paired with the wrong ID
+
+Suppose an application runs behind a load balancer:
+
+1. At setup, the browser receives **the first server’s ID and session token**.
+2. When a part is ready, EvaporateJS prepares the S3 request and asks the backend to sign it. This request reaches **the second server**, which signs with its own secret and returns a signature.
+3. The browser builds the `Authorization` header. It takes the **ID saved at setup** and the **signature it just received**, then sends the `PUT` straight to S3.
+
+S3 starts with the supplied ID. That ID tells it to verify the request using the first server’s credentials. The second server signed it. That’s the mismatch. The same thing can happen on a single server if its credentials rotate between browser setup and signing. [The lines in EvaporateJS that pair the ID and signature](https://github.com/TTLabs/EvaporateJS/blob/2.1.4/evaporate.js#L1686-L1696) · [Upstream report](https://github.com/TTLabs/EvaporateJS/issues/468)
+
+### Two ways to keep the credentials together
+
+**Return a presigned URL for each part.** The browser asks for permission to upload part 3. The backend checks that the part belongs to the caller’s upload, then asks the AWS SDK to sign that `UploadPart` request. The SDK puts the signer’s ID, session token, signature, and expiration into the URL. The browser sends the part bytes to that URL with any required headers. The next part can be signed by another server. If a URL expires before use, the browser can request a fresh one for that part. [S3 presigned URLs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html)
+
+**Return signed headers for each part.** The app can also skip distributing AWS credentials at setup. When the browser requests a signature, the backend chooses its current credentials, signs the exact `PUT`, and returns the matching `Authorization`, date, token, and other required headers. The browser sends those headers to the S3 URL for that part, with `uploadId` and `partNumber` in the query string. It can assemble the header itself if the backend returns every signed field, though that leaves more SigV4 formatting code in the client. One detail matters here: stock EvaporateJS already included the saved session token in the request it asked the backend to sign. Simply appending a new ID and token to the old signer response is too late. [Original reporter’s explanation](https://github.com/TTLabs/EvaporateJS/issues/468#issuecomment-849248957)
+
+The two approaches look similar because both use **AWS Signature Version 4**. One carries authorization in an HTTP header. The other carries it in the URL. The rule is the same in both: **for each S3 request, send the ID and session token that belong to the secret used to sign that request**. [AWS examples of both formats](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html)
+
+EvaporateJS’s original design also makes more sense in its historical context. Its 2012 README opens with a practical problem: a large upload fails near the end, and the user has to start over. EvaporateJS put multipart retries in the browser and asked the application to provide a small signing endpoint. AWS announced the developer preview of its browser JavaScript SDK in October 2013. Those dates explain which tools were available at the time. The README documents the signing design without saying whether the authors considered server-side presigned URLs. [Original EvaporateJS README](https://github.com/TTLabs/EvaporateJS/blob/c5b95f64b713cd1bda38923cd99464af4c2ba31c/README.md#L4-L36) · [AWS browser SDK announcement](https://aws.amazon.com/blogs/aws/developer-preview-aws-sdk-for-javascript/)
+
+## Follow the last 6 MiB
 
 For the stock EvaporateJS and Sublimate comparison, A signs parts 1–5 and B signs part 6. The routes force that switch on every run. In the AWS recording, **B returned HTTP 200 in both demos**. The difference shows up on the browser’s next request to S3.
 
@@ -72,13 +120,7 @@ sequenceDiagram
     end
 ```
 
-Stock EvaporateJS keeps the access key ID it got from A at setup. Sublimate uses the complete URL that B signed with its own credentials. That URL is valid for 120 seconds. To show the difference live, select **Part 6** and compare the signing response and the S3 response in the **Request log**. [Stock S3 receipt](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/main/recordings/48142618958-1/cross.json) · [Sublimate S3 receipt](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/recordings/48142618958-1/success.json)
-
-### How the stack gets built and checked
-
-The AWS workflow provisions the stack with CloudFormation, builds the two app images and a browser test image from the pinned checkout, and pushes them to Amazon ECR. It runs Chromium in a third, short-lived Fargate task. The test downloads the completed image and compares its SHA-256 with the source. For cancellation, it checks S3 for both a finished object and an open multipart upload. In a private run, Chromium opens the internal load balancer directly. In a public session it uses API Gateway, and a second check exercises the public URL from outside the VPC before the workflow publishes the links. [Deployment and teardown](./docs/deployment.md) · [AWS workflow](./.github/workflows/proof.yml)
-
-To run the same comparison on a laptop, run `./proof/compatible/run.sh --interactive` from a recursive checkout. It starts the two servers and a local MinIO instance, then prints the demo links. [Local setup](./proof/compatible/README.md)
+Select **Part 6** in the **Request log** to see what the signing server returned and how S3 responded to the upload. [Stock S3 receipt](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/main/recordings/48142618958-1/cross.json) · [Sublimate S3 receipt](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/main/recordings/48142618958-1/success.json)
 
 ## Try the take-home
 
@@ -92,12 +134,10 @@ Can your browser finish an upload when a different server signs the last part? F
 
 ### The backend change every After demo uses
 
-**In the Before demo**, stock EvaporateJS asks the server for a signature and builds the S3 request in the browser. When task B signs part 6, the browser still uses the access key ID and session token it got from task A. S3 rejects the request with `403 SignatureDoesNotMatch`. [Before signing handler](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/34294487c1ad7d575ea3a16e2ec88a2aa38cdf20/server/signer.js#L65-L104)
-
-**All five After demos use the same Fargate backend.** If your signing service currently returns only a signature, update it to support these four routes.
+**All five After demos use the same Fargate backend.** The Before demo’s signing handler returns a signature string. To use a presigned URL for each part, implement these four routes. [Before signing handler](https://github.com/AndrewHYi/evaporate-fargate-demo/blob/34294487c1ad7d575ea3a16e2ec88a2aa38cdf20/server/signer.js#L65-L104)
 
 1. `/start` opens a multipart upload in S3 and gives the browser the upload ID and object key.
-2. `/sign` returns a complete presigned S3 URL and checksum for each requested part. When task B signs part 6, its URL carries B’s credentials and signature together. The browser sends the bytes directly to that URL, and S3 accepts the part.
+2. `/sign` returns a complete presigned S3 URL and checksum for each requested part. Each URL in this demo is valid for up to 120 seconds.
 3. `/complete` finishes the upload using the receipts (ETags) S3 returned for the parts.
 4. `/abort` tells S3 to discard the unfinished upload when the user cancels. [After upload handler](https://github.com/AndrewHYi/sublimate-fargate-demo/blob/d7c44a113067ac76e491a40ad10937bf7c1c3830/server/uploads.js#L70-L174)
 
